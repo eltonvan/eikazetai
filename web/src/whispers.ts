@@ -22,29 +22,28 @@ export const WHISPERS: Whisper[] = [
 ];
 
 /**
- * One whisper after another, each in a different voice and language, with a short pause (GAP_MS) after the last one
- * ended. A real story being told always takes precedence: nothing starts while a voice is playing.
+ * One whisper after another, each in a different voice and language, back to back. A real story being told takes
+ * over: speak() without `queue` fades everything else out.
  */
 export class IdleWhispers {
   last: Whisper | null = null;
   played = 0;
   private order: Whisper[] = [];
   private timer = 0;
-  private quietSince: number | null = null;
   private fetching = false;
 
-  constructor(private sound: Sound, private wall: WallText, private base: string, public gapMs = 3000) {}
+  /** `gapS`: silence between two whispers (0 = back to back). `leadS`: how early the next one is fetched and queued. */
+  constructor(private sound: Sound, private wall: WallText, private base: string, public gapS = 0, private leadS = 3) {}
 
   start() {
-    if (!this.timer) this.timer = window.setInterval(() => void this.poll(), 200);
+    if (!this.timer) this.timer = window.setInterval(() => void this.poll(), 250);
   }
 
+  /** Keeps exactly one whisper queued behind the current one, so they follow each other without a hole. */
   private async poll() {
     if (!this.sound.canSpeak || this.fetching) return;
-    if (this.sound.speaking) { this.quietSince = null; return; }
-    const now = performance.now();
-    this.quietSince ??= now;
-    if (now - this.quietSince >= this.gapMs) await this.tick();
+    if (this.sound.voiceRemaining > this.leadS) return;          // something is playing and the next is not due yet
+    await this.tick(false);
   }
 
   /** Next whisper: random order, never the same language twice in a row. */
@@ -55,16 +54,16 @@ export class IdleWhispers {
     return this.order.splice(Math.max(i, 0), 1)[0];
   }
 
+  /** force: play right now, replacing what is playing (the test button). Otherwise queue behind the current whisper. */
   async tick(force = false): Promise<boolean> {
-    if (!this.sound.canSpeak || this.fetching || (!force && this.sound.speaking)) return false;
+    if (!this.sound.canSpeak || this.fetching) return false;
     this.fetching = true;
     try {
       const w = this.next();
-      const secs = await this.sound.speak(new URL(this.base + 'whispers/' + w.file, location.href).href);
-      this.quietSince = null;
+      const secs = await this.sound.speak(new URL(this.base + 'whispers/' + w.file, location.href).href, !force, this.gapS);
       if (secs === null) return false;
       this.last = w; this.played++;
-      if (!this.wall.busy) this.wall.push(w.text, { seconds: secs });
+      this.wall.push(w.text, { seconds: secs });
       return true;
     } finally { this.fetching = false; }
   }

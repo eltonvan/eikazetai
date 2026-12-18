@@ -1,9 +1,15 @@
 """Builds the ambience loops in web/public/ambience/ from long source recordings (not in the repo: media/*.mp3).
 Usage: python web/tools/make_ambience.py   (needs ffmpeg, numpy, soundfile)
-Each loop: the most stationary window of the source (no passing events), mono, RMS-normalised, seamless crossfaded loop, OGG Vorbis."""
+Each loop: the most stationary window of the source (no passing events), mono, RMS-normalised, seamless crossfaded loop, MP3."""
 import subprocess, sys
 from pathlib import Path
 import numpy as np, soundfile as sf
+
+def write_mp3(path, x):
+    """MP3 (decodes in every browser, unlike Ogg in some Safari versions). Mono, VBR ~96 kbps."""
+    x = np.clip(x, -1, 1).astype("<f4").tobytes()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-c:a", "libmp3lame", "-q:a", "5", str(path)], input=x, check=True)
+
 
 def write_ogg(path, x):
     """Chunked: a single huge sf.write() segfaults libsndfile's Vorbis encoder here."""
@@ -45,13 +51,13 @@ for name, (f, length, (lo, hi)) in JOBS.items():
     loop = loop - loop.mean()
     loop *= TARGET_RMS / (np.sqrt((loop ** 2).mean()) + 1e-9)
     OUT.mkdir(parents=True, exist_ok=True)
-    write_ogg(OUT / f"{name}.ogg", loop)
-    print(f"{name}: from {start}s, stationarity {score:.2f}, {(OUT / f'{name}.ogg').stat().st_size // 1024} KB")
+    write_mp3(OUT / f"{name}.mp3", loop)
+    print(f"{name}: from {start}s, stationarity {score:.2f}, {(OUT / f'{name}.mp3').stat().st_size // 1024} KB")
 
 # the mechanical gears (13.8 s) are played now and then, not looped: trim silence, normalise, fade the ends
 g = decode(SRC / "dragon-studio-ancient-mechanical-gears-487670.mp3", 0, 30)
 g = g[: np.max(np.nonzero(np.abs(g) > 0.003)) + 1] if np.any(np.abs(g) > 0.003) else g
 g *= TARGET_RMS / (np.sqrt((g ** 2).mean()) + 1e-9)
 fade = int(0.8 * SR); g[:fade] *= np.linspace(0, 1, fade); g[-fade:] *= np.linspace(1, 0, fade)
-write_ogg(OUT / "gears.ogg", g)
-print(f"gears: {len(g) / SR:.1f}s, {(OUT / 'gears.ogg').stat().st_size // 1024} KB")
+write_mp3(OUT / "gears.mp3", g)
+print(f"gears: {len(g) / SR:.1f}s, {(OUT / 'gears.mp3').stat().st_size // 1024} KB")

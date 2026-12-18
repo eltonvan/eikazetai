@@ -156,7 +156,7 @@ for (const [id, bus] of [['mix-bed', 'bed'], ['mix-voice', 'voice']] as const) {
   el.value = String(sound.mix[bus]);
   el.addEventListener('input', () => { sound.unlock(); sound.setMix(bus, parseFloat(el.value)); });
 }
-const idle = new IdleWhispers(sound, wall, '', parseInt(params.get('whispergap') ?? '3000', 10) || 3000);
+const idle = new IdleWhispers(sound, wall, '', parseFloat(params.get('whispergap') ?? '0') || 0);
 sound.onUnlock = () => idle.start();
 let testNo = 0;
 const mixNote = document.getElementById('mix-note')!;
@@ -164,7 +164,7 @@ document.getElementById('mix-test')!.addEventListener('click', async () => {
   sound.unlock(); if (sound.muted) sound.setMuted(false);
   for (let i = 0; i < 20 && !sound.running; i++) await new Promise((r) => setTimeout(r, 100));
   const ok = await idle.tick(true);
-  mixNote.textContent = ok ? `playing ${idle.last!.file.replace('.ogg', '')} \u00b7 next one 3 s after` : 'could not play: is the sound blocked by the browser, or the volume at 0?';
+  mixNote.textContent = (ok ? `playing ${idle.last!.file.replace('.ogg', '')}` : 'whisper could not play: is the sound blocked by the browser, or the volume at 0?') + ` \u00b7 background: ${sound.bedStatus}`;
   testNo++;
 });
 const mixer = document.getElementById('mixer')!, mixerBtn = document.getElementById('mixer-btn')!;

@@ -135,12 +135,12 @@ check('"play a test whisper" plays a real stored whisper from the server and typ
 const idle = await page.evaluate(async () => {
   const I = window.__panel.idle; const langs = [];
   for (let k = 0; k < 4; k++) { if (await I.tick(true)) langs.push(I.last.lang + ':' + I.last.file); await new Promise((r) => setTimeout(r, 400)); }
-  return { langs, gap: I.gapMs };
+  return { langs, gap: I.gapS };
 });
 check('ambient whispers: four ticks play four whispers, never the same language twice in a row', idle.langs.length === 4 && idle.langs.every((x, i) => i === 0 || x.split(':')[0] !== idle.langs[i - 1].split(':')[0]), JSON.stringify(idle));
-check('ambient whispers: pause between them is 3 s', idle.gap === 3000);
-const gated = await page.evaluate(async () => { const I = window.__panel.idle, T = window.__tree; const n = I.played; const ok = await I.tick(false); return { ok, played: I.played - n, speaking: T.sound.speaking }; });
-check('a whisper still playing is not interrupted by the next ambient tick', gated.speaking && !gated.ok && gated.played === 0, JSON.stringify(gated));
+check('ambient whispers: back to back, no pause', idle.gap === 0);
+const gated = await page.evaluate(async () => { const I = window.__panel.idle, T = window.__tree; const before = T.sound.voiceRemaining; const ok = await I.tick(false); return { ok, before, after: T.sound.voiceRemaining, speaking: T.sound.speaking }; });
+check('the next ambient whisper is queued behind the current one (no overlap, no gap)', gated.ok && gated.after > gated.before + 8 && gated.speaking, JSON.stringify(gated));
 await page.evaluate(() => { window.__tree.camera.position.set(0, 3, 9); window.__tree.camera.lookAt(0, 3.5, 0); });
 await snap(page, 'B_tree_with_new_item.png');
 

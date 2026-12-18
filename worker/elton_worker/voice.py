@@ -18,6 +18,10 @@ log = logging.getLogger("elton.worker")
 
 FORMANT = {"masc": 0.92, "fem": 1.0, "child": 1.25}   # spectral-envelope stretch
 N_FFT, HOP = 1024, 256
+ENV_MODE = "cepstral"          # cepstral: smooth LOG-spectral envelope (keeps vowel colour, so it sounds like a voice); box: the old linear box smoothing (flatter, hissier)
+CEPSTRUM_LIFTER = 40           # cepstral coefficients kept: above the pitch period (removes harmonics), below the formant detail
+FORMANT_SHARPEN = 1.15         # >1 deepens the contrast between formant peaks and valleys; <1 flattens toward hiss
+GATE_DB = -52                  # frames this far below the loudest are silenced (no noise in pauses)
 ENV_SMOOTH_HZ = 260            # frequency smoothing width: wider than the harmonic spacing (removes pitch), narrower than formants
 BREATH = 0.0                   # constant breath floor (fraction of peak envelope). 0 = true silence between words (a floor reads as hiss)
 LOWPASS_HZ = 5200              # whispers carry their meaning below ~5 kHz; above that the noise excitation only sounds like white hiss
@@ -75,9 +79,17 @@ def whisperize(x: np.ndarray, sr: int, kind: str, seed: int = 0) -> np.ndarray:
     win = np.hanning(N_FFT).astype(np.float32)
     spec = np.fft.rfft(_frames(x) * win, axis=1)
     mag = np.abs(spec)
-    width = max(3, int(round(ENV_SMOOTH_HZ / (sr / N_FFT))))
-    k = np.ones(width, dtype=np.float32) / width
-    env = np.apply_along_axis(lambda r: np.convolve(r, k, mode="same"), 1, mag)
+    if ENV_MODE == "cepstral":
+        c = np.fft.irfft(np.log(mag + 1e-5), axis=1)
+        c[:, CEPSTRUM_LIFTER:-CEPSTRUM_LIFTER] = 0.0                      # keep only the slow spectral shape
+        env = np.exp(np.fft.rfft(c, axis=1).real) ** FORMANT_SHARPEN
+    else:
+        width = max(3, int(round(ENV_SMOOTH_HZ / (sr / N_FFT))))
+        k = np.ones(width, dtype=np.float32) / width
+        env = np.apply_along_axis(lambda r: np.convolve(r, k, mode="same"), 1, mag)
+    frame_e = np.sqrt((mag ** 2).sum(1))                                   # gate by the ORIGINAL frame energy
+    env = env * (frame_e > frame_e.max() * 10 ** (GATE_DB / 20))[:, None]
+    env = env / (np.sqrt((env ** 2).sum(1, keepdims=True)) + 1e-9) * frame_e[:, None] if ENV_MODE == "cepstral" else env   # envelope shape from the cepstrum, level from the speech
     if TIME_SMOOTH > 1:
         kt = np.ones(TIME_SMOOTH, dtype=np.float32) / TIME_SMOOTH
         env = np.apply_along_axis(lambda c: np.convolve(c, kt, mode="same"), 0, env)
