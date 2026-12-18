@@ -66,6 +66,7 @@ for (const [w, h] of [[1280, 720], [390, 800]]) {
     check(`${w}: clicking a screen opens the panel for that item`, (await p.isVisible('#panel')) && (await p.textContent('#panel-title')) === `#${xy.id}`);
     const imgOk = await p.evaluate(() => { const i = document.getElementById('panel-img'); return i.src.startsWith('data:') && i.naturalWidth > 50; });
     check(`${w}: panel shows the picture`, imgOk);
+    check(`${w}: an item without a generated story shows no text and no sender`, !(await p.isVisible('#panel .txt')) && !/owner|telegram|camera|not been told/i.test(await p.textContent('#panel')));
     await p.screenshot({ path: path.join(SHOTS, `panel_${w}.png`) });
     await p.click('#panel .x'); check(`${w}: panel closes`, !(await p.isVisible('#panel')));
   }

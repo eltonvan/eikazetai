@@ -3,7 +3,7 @@ import type { WallText } from './wallText';
 
 /**
  * Ambient whispers: until/besides the real stories (which arrive once the worker has processed them), the gallery
- * whispers invented fragments in rotating languages and voices, a new one every 30 seconds. They are real Piper
+ * whispers invented fragments in rotating languages and voices, one after another. They are real Piper
  * voices turned into whispers by the same pipeline as the stories (see worker/elton_worker/voice.py), pre-rendered
  * into web/public/whispers/. Voice licences: DaveFX es (CC0), Thorsten de (CC0), Paola it (CC0),
  * Siwis fr (CC BY 4.0), Alba en (CC BY 4.0), Northern English Male en (CC BY-SA 4.0).
@@ -21,18 +21,30 @@ export const WHISPERS: Whisper[] = [
   { file: 'en-child.ogg', lang: 'en', text: 'do trees dream of the pictures we hang on them? i think they do, and in the morning they forget them very gently, like clouds. i saw a door open onto rain, and behind the rain there was another door. my mother says that is normal, because the whole world is made of doors.' },
 ];
 
-/** A new voice and language every `periodMs` (30 s). A real story being told always takes precedence. */
+/**
+ * One whisper after another, each in a different voice and language, with a short pause (GAP_MS) after the last one
+ * ended. A real story being told always takes precedence: nothing starts while a voice is playing.
+ */
 export class IdleWhispers {
   last: Whisper | null = null;
   played = 0;
   private order: Whisper[] = [];
   private timer = 0;
+  private quietSince: number | null = null;
+  private fetching = false;
 
-  constructor(private sound: Sound, private wall: WallText, private base: string, public periodMs = 30000) {}
+  constructor(private sound: Sound, private wall: WallText, private base: string, public gapMs = 3000) {}
 
   start() {
-    if (this.timer) return;
-    this.timer = window.setTimeout(() => { void this.tick(); this.timer = window.setInterval(() => void this.tick(), this.periodMs); }, 2500);
+    if (!this.timer) this.timer = window.setInterval(() => void this.poll(), 200);
+  }
+
+  private async poll() {
+    if (!this.sound.canSpeak || this.fetching) return;
+    if (this.sound.speaking) { this.quietSince = null; return; }
+    const now = performance.now();
+    this.quietSince ??= now;
+    if (now - this.quietSince >= this.gapMs) await this.tick();
   }
 
   /** Next whisper: random order, never the same language twice in a row. */
@@ -44,12 +56,16 @@ export class IdleWhispers {
   }
 
   async tick(force = false): Promise<boolean> {
-    if (!this.sound.canSpeak || (!force && this.sound.speaking)) return false;     // muted/locked, or a story is being whispered
-    const w = this.next();
-    const secs = await this.sound.speak(new URL(this.base + 'whispers/' + w.file, location.href).href);
-    if (secs === null) return false;
-    this.last = w; this.played++;
-    if (!this.wall.busy) this.wall.push(w.text, { seconds: secs });
-    return true;
+    if (!this.sound.canSpeak || this.fetching || (!force && this.sound.speaking)) return false;
+    this.fetching = true;
+    try {
+      const w = this.next();
+      const secs = await this.sound.speak(new URL(this.base + 'whispers/' + w.file, location.href).href);
+      this.quietSince = null;
+      if (secs === null) return false;
+      this.last = w; this.played++;
+      if (!this.wall.busy) this.wall.push(w.text, { seconds: secs });
+      return true;
+    } finally { this.fetching = false; }
   }
 }

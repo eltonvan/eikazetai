@@ -61,13 +61,13 @@ export class ItemPanel {
   open(item: Item) {
     this.item = item;
     this.title.textContent = `#${item.id}`;
-    const how = item.source === 'webcam' ? 'imagined from a public traffic camera (the frame itself is never kept)' : item.source === 'telegram' ? 'sent by the owner' : item.source === 'seed' ? 'a sample picture' : '';
-    this.meta.textContent = how;
-    this.stream.textContent = item.stream ?? 'This one has not been told yet. It waits for the artist\u2019s machine to wake up and dream it.';
+    this.meta.textContent = '';                       // never say who or what sent it
+    this.stream.textContent = item.stream ?? '';      // no model-generated text yet: show nothing
     (this.stream as HTMLElement).dir = item.lang === 'he' || item.lang === 'ar' ? 'rtl' : 'auto';
     const has = { raw: !!item.rawUrl, processed: !!item.processedUrl };
     for (const t of this.tabs) t.style.display = has.raw && has.processed ? '' : 'none';
     this.listen.style.display = item.audioUrl ? '' : 'none';
+    (this.stream.parentElement as HTMLElement).style.display = item.stream ? '' : 'none';
     this.show(has.processed ? 'processed' : 'raw');
     this.root.classList.add('open');
     this.onOpen();

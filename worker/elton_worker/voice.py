@@ -19,7 +19,10 @@ log = logging.getLogger("elton.worker")
 FORMANT = {"masc": 0.92, "fem": 1.0, "child": 1.25}   # spectral-envelope stretch
 N_FFT, HOP = 1024, 256
 ENV_SMOOTH_HZ = 260            # frequency smoothing width: wider than the harmonic spacing (removes pitch), narrower than formants
-BREATH = 0.015                 # constant breath floor mixed in (fraction of peak envelope)
+BREATH = 0.0                   # constant breath floor (fraction of peak envelope). 0 = true silence between words (a floor reads as hiss)
+LOWPASS_HZ = 5200              # whispers carry their meaning below ~5 kHz; above that the noise excitation only sounds like white hiss
+LOWPASS_WIDTH_HZ = 1400        # how gently it rolls off
+TIME_SMOOTH = 3                # frames of smoothing of the envelope over time: removes the crackle of frame-by-frame noise
 TARGET_RMS = 0.06              # quiet by design; the web player sets the final level
 SENTENCE_GAP_S = 0.35
 MAX_SECONDS = 150              # a runaway story must not make a huge file
@@ -75,10 +78,15 @@ def whisperize(x: np.ndarray, sr: int, kind: str, seed: int = 0) -> np.ndarray:
     width = max(3, int(round(ENV_SMOOTH_HZ / (sr / N_FFT))))
     k = np.ones(width, dtype=np.float32) / width
     env = np.apply_along_axis(lambda r: np.convolve(r, k, mode="same"), 1, mag)
+    if TIME_SMOOTH > 1:
+        kt = np.ones(TIME_SMOOTH, dtype=np.float32) / TIME_SMOOTH
+        env = np.apply_along_axis(lambda c: np.convolve(c, kt, mode="same"), 0, env)
     scale = FORMANT[kind]
     if scale != 1.0:                                   # env'(f) = env(f / scale): formants move up for scale > 1
         bins = np.arange(env.shape[1])
         env = np.stack([np.interp(bins / scale, bins, r, right=0.0) for r in env])
+    hz = np.arange(env.shape[1]) * sr / N_FFT
+    env = env * np.clip((LOWPASS_HZ + LOWPASS_WIDTH_HZ - hz) / LOWPASS_WIDTH_HZ, 0.0, 1.0)     # gentle low-pass
     rng = np.random.default_rng(seed)
     noise = rng.standard_normal((env.shape[0], N_FFT // 2 + 1)) + 1j * rng.standard_normal((env.shape[0], N_FFT // 2 + 1))
     noise /= np.abs(noise)                             # unit-magnitude random phase
@@ -88,7 +96,6 @@ def whisperize(x: np.ndarray, sr: int, kind: str, seed: int = 0) -> np.ndarray:
     for i, f in enumerate(frames):                     # overlap-add
         y[i * HOP:i * HOP + N_FFT] += f
     y = y[N_FFT // 2:N_FFT // 2 + n_in]
-    y = np.convolve(y, [1.0, -0.6], mode="same")       # gentle high-pass tilt: whispers are airy
     rms = float(np.sqrt(np.mean(y ** 2))) or 1.0
     y = y * (TARGET_RMS / rms)
     return np.clip(y, -1.0, 1.0).astype(np.float32)

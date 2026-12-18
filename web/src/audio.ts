@@ -15,6 +15,11 @@ const RUMBLE = 1.0;              // low brown-noise rumble (subway tunnel / dist
 const HISS = 0.45;               // mid band hiss (tyres, ventilation)
 const TRAIN_EVERY_S: [number, number] = [35, 80];    // a train passes every 35-80 seconds
 const TRAIN_LEVEL = 10;  // bandpassed brown noise is quiet; this is makeup gain
+// The real bed: three recorded loops (web/public/ambience/, built by web/tools/make_ambience.py from the owner's recordings).
+// Each file is RMS-normalised, so these are relative levels. The synthetic bed below is only the fallback if they cannot load.
+const FILE_BED_LEVEL = 0.8;
+const LAYERS: { file: string; level: number }[] = [{ file: 'street', level: 0.5 }, { file: 'city', level: 0.3 }, { file: 'rain', level: 0.2 }];
+const GEARS_LEVEL = 0.45;        // the mechanical gears sound, played now and then (the artist is half machine)
 const REVERB_S = 2.6;            // reverb tail length
 const REVERB_WET = 0.38;         // how much of bed and voice goes through the reverb
 const VOICE_GAIN = 2.2;          // whispers come out of the worker at a fixed quiet RMS (0.06); this lifts them
@@ -64,7 +69,8 @@ export class Sound {
   onChange: (muted: boolean) => void = () => {};
   onUnlock: () => void = () => {};
   /** Set by the debug hook / tests: counts of what happened. */
-  stats = { voices: 0, trains: 0 };
+  stats = { voices: 0, trains: 0, gears: 0, bedFiles: 0 };
+  private gearsBuf: AudioBuffer | null = null;
 
   constructor(private low = false) {
     let m = false;
@@ -125,7 +131,38 @@ export class Sound {
     return s;
   }
 
+  private async loadFile(name: string): Promise<AudioBuffer> {
+    const r = await fetch(new URL(`ambience/${name}.ogg`, location.href).href);
+    if (!r.ok) throw new Error(`${name}: ${r.status}`);
+    return this.ctx!.decodeAudioData(await r.arrayBuffer());
+  }
+
+  /** Recorded loops if they load (they do on the real site); otherwise the synthetic bed. */
   private buildBed() {
+    const ctx = this.ctx!;
+    Promise.all([...LAYERS.map((l) => this.loadFile(l.file)), this.loadFile('gears').catch(() => null)]).then((bufs) => {
+      if (this.ctx !== ctx) return;
+      const bed = ctx.createGain(); bed.gain.value = FILE_BED_LEVEL; this.tap(bed, 'bed');
+      LAYERS.forEach((l, i) => {
+        const src = ctx.createBufferSource(), g = ctx.createGain();
+        src.buffer = bufs[i] as AudioBuffer; src.loop = true; g.gain.value = l.level;
+        src.connect(g); g.connect(bed);
+        src.start(0, Math.random() * (src.buffer.duration - 1));         // start somewhere inside the loop, so it is never the same opening
+        this.stats.bedFiles++;
+      });
+      this.gearsBuf = bufs[LAYERS.length] as AudioBuffer | null;
+    }).catch((e) => { console.warn('ambience files unavailable, using the synthetic bed', e); this.buildSynthBed(); });
+  }
+
+  /** Occasional mechanical gears (recorded) when available, else the synthetic passing train. */
+  private event() {
+    if (!this.ctx || !this.gearsBuf) return this.train();
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    src.buffer = this.gearsBuf; g.gain.value = GEARS_LEVEL; src.connect(g); this.tap(g, 'bed'); src.start();
+    this.stats.gears++;
+  }
+
+  private buildSynthBed() {
     const ctx = this.ctx!;
     const bed = ctx.createGain(); bed.gain.value = BED_LEVEL; this.tap(bed, 'bed');
     // low rumble, slowly breathing
@@ -150,7 +187,7 @@ export class Sound {
 
   private scheduleTrain() {
     const [a, b] = TRAIN_EVERY_S;
-    this.trainTimer = window.setTimeout(() => { this.train(); this.scheduleTrain(); }, (a + Math.random() * (b - a)) * 1000);
+    this.trainTimer = window.setTimeout(() => { this.event(); this.scheduleTrain(); }, (a + Math.random() * (b - a)) * 1000);
   }
 
   /** A train passing in a tunnel: filtered noise that swells, sweeps upward, then fades. */

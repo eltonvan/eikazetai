@@ -95,3 +95,17 @@ def test_voice_failure_never_fails_the_item(rig):  # noqa: F811
 def test_voice_off_gives_silent_item(rig):  # noqa: F811
     o, c, cfg = rig
     assert RealPipeline(replace(cfg, image_stage="fake")).run(1, "image", jpeg()).audio is None
+
+
+def test_no_hiss_between_words_and_no_white_top_end():
+    """A whisper must be silent in the pauses (no constant noise floor) and must not carry white hiss above ~6 kHz."""
+    sr = 22050
+    x, _ = speechlike(sr, 1.0)
+    x = np.concatenate([x, np.zeros(sr), x]).astype(np.float32)           # word, pause, word
+    y = V.whisperize(x, sr, "fem")
+    rms = lambda a: float(np.sqrt(np.mean(a ** 2)))
+    pause, speech = y[int(1.25 * sr):int(1.75 * sr)], y[int(0.2 * sr):int(0.8 * sr)]
+    assert 20 * np.log10(rms(pause) / rms(speech) + 1e-9) < -35
+    e = np.abs(np.fft.rfft(y * np.hanning(len(y)))) ** 2
+    hz = np.fft.rfftfreq(len(y), 1 / sr)
+    assert 10 * np.log10(e[hz > 7000].sum() / e.sum() + 1e-12) < -35
