@@ -33,13 +33,15 @@ def to_public(i: Item) -> dict:
 
 def list_public() -> list[dict]:
     # webcam items have no raw image: invisible until processed
-    qs = Item.objects.exclude(source=Item.Source.WEBCAM, state__in=[s for s in S.values if s != S.PROCESSED])
+    qs = Item.objects.filter(hidden=False).exclude(source=Item.Source.WEBCAM, state__in=[s for s in S.values if s != S.PROCESSED])
     return [to_public(i) for i in qs]
 
 
-def add_raw(source: str, raw_file: str, aspect: float) -> Item:
-    item = Item.objects.create(source=source, state=S.NEW, aspect=aspect, raw_file=raw_file, created_at=timezone.now())
-    if source == Item.Source.TELEGRAM:  # owner photos auto-queue
+def add_raw(source: str, raw_file: str, aspect: float, *, uploader: int | None = None, hold: bool = False) -> Item:
+    """hold=True: stays hidden and unqueued until the owner approves it (guest uploads)."""
+    item = Item.objects.create(source=source, state=S.NEW, aspect=aspect, raw_file=raw_file, created_at=timezone.now(),
+                               uploader=uploader, hidden=hold)
+    if source == Item.Source.TELEGRAM and not hold:  # photos auto-queue
         queue(item.id)
         item.refresh_from_db()
     return item

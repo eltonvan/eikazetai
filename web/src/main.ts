@@ -83,8 +83,8 @@ director.log = (msg) => {
 
 function setHelp(m: string) {
   help.innerHTML = m === 'first'
-    ? (coarse ? 'left: move &nbsp; right: look' : 'WASD move · shift run · mouse look · Q/E turn')
-    : '';
+    ? (coarse ? 'left: move &nbsp; right: look' : 'WASD move · shift run · mouse look · Q/E turn · I picture')
+    : 'I: picture of the current story';
   modeBtn.textContent = m === 'first' ? 'guided view [F]' : 'first person [F]';
 }
 rig.onModeChange = setHelp;
@@ -171,6 +171,13 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (h) panel.open(h.item);
 });
 renderer.domElement.addEventListener('pointermove', (e) => { if (!coarse && e.buttons === 0 && !document.pointerLockElement) renderer.domElement.style.cursor = pick(e.clientX, e.clientY) ? 'pointer' : ''; });
+// keyboard: I = open/close the picture panel for what you are looking at (first person: the crosshair), else the item being told now
+addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'i' || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement)?.tagName === 'INPUT') return;
+  if (panel.isOpen) { panel.close(); return; }
+  const h = (rig.mode === 'first' ? pick(innerWidth / 2, innerHeight / 2) : null) ?? director.lastPresented;
+  if (h && !h.disposed) panel.open(h.item);
+});
 (window as any).__panel = { panel, pick };
 
 // Enter gate (the click is also the user gesture that lets audio start)

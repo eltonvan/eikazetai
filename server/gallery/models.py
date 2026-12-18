@@ -32,9 +32,20 @@ class Item(models.Model):
     processed_at = models.DateTimeField(null=True, blank=True)
     last_presented_at = models.DateTimeField(null=True, blank=True)
     present_count = models.IntegerField(default=0)
+    uploader = models.BigIntegerField(null=True, blank=True, db_index=True)   # Telegram user id (private)
+    hidden = models.BooleanField(default=False)                                # held back / hidden by the owner
 
     class Meta:
         ordering = ["id"]
+
+
+class BotUser(models.Model):
+    """Someone who has messaged the bot. Only `allowed` guests (added by the owner, by immutable Telegram id) can post."""
+    telegram_id = models.BigIntegerField(unique=True)
+    name = models.CharField(max_length=120, blank=True, default="")
+    allowed = models.BooleanField(default=False)
+    first_seen = models.DateTimeField()
+    notified_owner = models.BooleanField(default=False)
 
 
 class WorkerStatus(models.Model):

@@ -44,7 +44,7 @@ export class Director {
   /** Presentation hooks (set by main): is the wall free for the next stream, and what to do on presenting. */
   presentReady: () => boolean = () => true;
   onPresent: (item: Item) => void = () => {};
-  private lastPresented: Hanger | null = null;
+  lastPresented: Hanger | null = null;
 
   constructor(
     readonly artist: Artist,

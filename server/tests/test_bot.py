@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from gallery import bot, bot_logic, services
-from gallery.models import Item
+from gallery.models import BotUser, Item
 
 pytestmark = pytest.mark.django_db(transaction=True)
 TOKEN, OWNER, STRANGER = "123:TESTTOKEN", 4242, 999
@@ -65,8 +65,12 @@ class FakeTelegram:
             def do_POST(self):
                 n = int(self.headers.get("Content-Length", 0)); raw = self.rfile.read(n)
                 try: data = json.loads(raw) if raw else {}
-                except ValueError:                      # PTB sends application/x-www-form-urlencoded
-                    data = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
+                except ValueError:                      # PTB sends application/x-www-form-urlencoded (or multipart for uploads)
+                    try:
+                        data = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
+                    except UnicodeDecodeError:
+                        import re
+                        data = {m.group(1).decode(): m.group(2).decode() for m in re.finditer(rb'name="(chat_id|caption)"\r\n\r\n(.*?)\r\n--', raw, re.S)}
                 if "chat_id" in data: data["chat_id"] = int(data["chat_id"])
                 m = self.path.rsplit("/", 1)[-1]
                 if not unquote(self.path).startswith(f"/bot{TOKEN}/"): return self.send_error(404)
@@ -77,6 +81,7 @@ class FakeTelegram:
                     self._json(ups)
                 elif m == "getFile": self._json({"file_id": data.get("file_id"), "file_unique_id": "u", "file_path": "photos/p.jpg", "file_size": 1})
                 elif m == "sendMessage": outer.sent.append(data); self._json({"message_id": 1, "date": 0, "chat": {"id": data["chat_id"], "type": "private"}, "text": data["text"]})
+                elif m == "sendPhoto": outer.sent.append({"chat_id": data["chat_id"], "text": data.get("caption", ""), "photo": True}); self._json({"message_id": 1, "date": 0, "chat": {"id": data["chat_id"], "type": "private"}})
                 elif m in ("deleteWebhook", "setMyCommands"): self._json(True)
                 else: self._json(True)
 
@@ -84,7 +89,7 @@ class FakeTelegram:
         self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
-    def send(self, user: int, *, text=None, photo=False, chat_type="private"):
+    def send(self, user: int, *, text=None, photo=False, video=False, chat_type="private"):
         self.uid += 1
         msg = {"message_id": self.uid, "date": 1, "chat": {"id": user, "type": chat_type},
                "from": {"id": user, "is_bot": False, "first_name": "x"}}
@@ -94,6 +99,8 @@ class FakeTelegram:
         if photo:
             msg["photo"] = [{"file_id": "small", "file_unique_id": "a", "width": 90, "height": 45},
                             {"file_id": "big", "file_unique_id": "b", "width": 1280, "height": 640}]
+        if video:
+            msg["video"] = {"file_id": "v", "file_unique_id": "v", "width": 10, "height": 10, "duration": 1}
         self.updates.append({"update_id": self.uid, "message": msg})
 
     def close(self): self.httpd.shutdown()
@@ -138,15 +145,59 @@ async def test_owner_commands(running_bot):
     assert await wait_for(lambda: Item.objects.filter(source="webcam").count() == 2)
 
 
-async def test_strangers_are_ignored_completely(running_bot):
+async def test_strangers_get_no_reply_and_post_nothing_but_owner_is_told_once(running_bot):
     fake = running_bot
-    fake.send(STRANGER, photo=True); fake.send(STRANGER, text="/generate 5"); fake.send(STRANGER, text="/status")
+    fake.send(STRANGER, photo=True); fake.send(STRANGER, text="/generate 5"); fake.send(STRANGER, text="/status"); fake.send(STRANGER, text="/allow 999")
+    fake.send(STRANGER, video=True)
     fake.send(OWNER, text="/status")                       # sentinel: processed after the strangers' updates
-    assert await wait_for(lambda: len(fake.sent) >= 1)
+    assert await wait_for(lambda: len(fake.sent) >= 2)
     await asyncio.sleep(0.5)
-    assert len(fake.sent) == 1 and fake.sent[0]["chat_id"] == OWNER      # no reply to the stranger at all
+    assert all(m["chat_id"] == OWNER for m in fake.sent)                 # nothing ever sent to the stranger
+    notices = [m for m in fake.sent if "don't know" in m["text"]]
+    assert len(notices) == 1 and f"/allow {STRANGER}" in notices[0]["text"]     # told once, not five times
     from asgiref.sync import sync_to_async
     assert await sync_to_async(Item.objects.count)() == 0
+    assert not await sync_to_async(lambda: BotUser.objects.get(telegram_id=STRANGER).allowed)()      # can't allow themselves
+
+
+async def test_owner_allows_guest_whose_photos_are_held_until_shown(running_bot):
+    from asgiref.sync import sync_to_async
+    fake = running_bot
+    fake.send(OWNER, text=f"/allow {STRANGER}")
+    assert await wait_for(lambda: any("may now send" in m["text"] for m in fake.sent))
+    fake.send(STRANGER, photo=True)
+    assert await wait_for(lambda: Item.objects.filter(uploader=STRANGER).exists())
+    it = await sync_to_async(lambda: Item.objects.get(uploader=STRANGER))()
+    assert it.hidden and it.state == "new"                                # held: not public, not queued
+    assert await sync_to_async(services.list_public)() == []
+    assert await wait_for(lambda: any(m.get("photo") and f"/show {it.id}" in m["text"] and m["chat_id"] == OWNER for m in fake.sent))
+    fake.send(STRANGER, text="/generate 3"); fake.send(OWNER, text=f"/show {it.id}")       # guests cannot use commands
+    assert await wait_for(lambda: Item.objects.get(id=it.id).state == "queued")
+    assert not await sync_to_async(Item.objects.filter(source="webcam").exists)()
+    pub = await sync_to_async(services.list_public)()
+    assert [p["id"] for p in pub] == [it.id]
+    fake.send(OWNER, text=f"/hide {it.id}")
+    assert await wait_for(lambda: Item.objects.get(id=it.id).hidden)
+    assert await sync_to_async(services.list_public)() == []
+    fake.send(OWNER, text=f"/deny {STRANGER}"); fake.send(STRANGER, photo=True)
+    fake.send(OWNER, text="/status")
+    assert await wait_for(lambda: sum("queued" in m["text"] for m in fake.sent) >= 1)
+    assert await sync_to_async(Item.objects.filter(uploader=STRANGER).count)() == 1       # denied: second photo ignored
+
+
+async def test_guest_daily_limit(running_bot, settings):
+    from asgiref.sync import sync_to_async
+    settings.GUEST_DAILY_LIMIT = 1
+    fake = running_bot
+    fake.send(OWNER, text=f"/allow {STRANGER}"); fake.send(STRANGER, photo=True); fake.send(STRANGER, photo=True)
+    assert await wait_for(lambda: any("enough photos" in m["text"] for m in fake.sent))
+    assert await sync_to_async(Item.objects.filter(uploader=STRANGER).count)() == 1
+
+
+async def test_video_gets_an_honest_reply_not_silence(running_bot):
+    fake = running_bot
+    fake.send(OWNER, video=True)
+    assert await wait_for(lambda: any("Photos only" in m["text"] for m in fake.sent))
 
 
 async def test_owner_in_group_chat_is_ignored(running_bot):

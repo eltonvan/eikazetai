@@ -49,6 +49,12 @@ for (const [w, h] of [[1280, 720], [390, 800]]) {
     await p.screenshot({ path: path.join(SHOTS, `panel_${w}.png`) });
     await p.click('#panel .x'); check(`${w}: panel closes`, !(await p.isVisible('#panel')));
   }
+  // keyboard shortcut I: opens the picture of the story being told, closes again
+  await p.evaluate(() => { const T = window.__tree; T.director.lastPresented = T.screens.hangers[2]; });
+  await p.keyboard.press('i');
+  check(`${w}: I opens the panel for the presented item`, (await p.isVisible('#panel')) && (await p.textContent('#panel-title')) === `#${await p.evaluate(() => window.__tree.screens.hangers[2].item.id)}`);
+  await p.keyboard.press('i'); check(`${w}: I closes it again`, !(await p.isVisible('#panel')));
+  await p.keyboard.press('i'); await p.keyboard.press('Escape'); check(`${w}: Esc closes it too`, !(await p.isVisible('#panel')));
   check(`${w}: no page errors`, errs.length === 0, errs.join('|'));
 }
 await b.close(); console.log(failed ? `\n${failed} FAILED` : '\nall passed'); process.exit(failed ? 1 : 0);
