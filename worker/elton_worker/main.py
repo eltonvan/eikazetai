@@ -64,18 +64,52 @@ def run(client: ServerClient, pipeline: Pipeline, *, once: bool, poll_s: float, 
         time.sleep(poll_s)
 
 
+def preflight(cfg: Config) -> int:
+    import requests
+    from .comfy import Comfy
+    from .ollama import Ollama
+    bad = 0
+    def line(ok, msg):
+        nonlocal bad; bad += (not ok); print(("OK   " if ok else "FAIL ") + msg)
+    try:
+        # heartbeat for a nonexistent lease: 409 = token accepted (nothing leased), 401 = wrong token. Never claims a job.
+        r = requests.post(f"{cfg.server_url}/api/worker/heartbeat", json={"id": 0, "token": ""}, headers={"Authorization": f"Bearer {cfg.token}"}, timeout=15)
+        line(r.status_code == 409, f"server {cfg.server_url} worker token {'accepted' if r.status_code == 409 else f'rejected/unexpected ({r.status_code})'}")
+    except Exception as e:
+        line(False, f"server {cfg.server_url}: {e}")
+    o = Ollama(cfg.ollama_url)
+    try:
+        for m in (cfg.vision_model, cfg.text_model):
+            line(o.has_model(m), f"ollama model {m}")
+        line(not o.loaded(), f"ollama VRAM empty (loaded: {o.loaded()})")
+    except Exception as e:
+        line(False, f"ollama {cfg.ollama_url}: {e}")
+    if cfg.image_stage == "comfy":
+        try:
+            line(True, f"comfyui {cfg.comfy_url}, checkpoint {Comfy(cfg.comfy_url, cfg.comfy_checkpoint).check()}")
+        except Exception as e:
+            line(False, f"comfyui {cfg.comfy_url}: {e}")
+    else:
+        print("SKIP comfyui (IMAGE_STAGE=fake)")
+    return 1 if bad else 0
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="elton worker")
     ap.add_argument("--fake", action="store_true", help="no models: deterministic placeholder caption/stream/image")
     ap.add_argument("--once", action="store_true", help="drain the queue, then exit")
+    ap.add_argument("--check", action="store_true", help="preflight: server, Ollama models, ComfyUI; then exit")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = Config.load()
+    if args.check:
+        raise SystemExit(preflight(cfg))
     if args.fake:
         from .fake import FakePipeline
         pipeline: Pipeline = FakePipeline()
     else:
-        raise SystemExit("real pipeline arrives in Phase 5; use --fake")
+        from .real import RealPipeline
+        pipeline = RealPipeline(cfg)
     client = ServerClient(cfg.server_url, cfg.token, info=f"{platform.node()} {'fake' if args.fake else 'real'}")
     n = run(client, pipeline, once=args.once, poll_s=cfg.poll_seconds, heartbeat_s=cfg.heartbeat_seconds)
     log.info("processed %d jobs", n)

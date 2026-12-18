@@ -19,6 +19,15 @@ class Config:
     token: str
     poll_seconds: float
     heartbeat_seconds: float
+    ollama_url: str = "http://localhost:11434"
+    vision_model: str = "minicpm-v"
+    text_model: str = "qwen2.5:7b"
+    language: str = "English"
+    mind_path: str = "data/mind.md"
+    image_stage: str = "comfy"          # comfy | fake (fake = placeholder image, for testing text stages without ComfyUI)
+    comfy_url: str = "http://127.0.0.1:8188"
+    comfy_checkpoint: str = ""          # empty = first checkpoint ComfyUI reports (prefers *v1-5*)
+    comfy_size: int = 640               # working size (max side, SD1.5 likes <= ~640 on 8 GB); output is 768
 
     @classmethod
     def load(cls) -> "Config":
@@ -31,4 +40,13 @@ class Config:
             token=token,
             poll_seconds=float(os.environ.get("POLL_SECONDS", "20")),
             heartbeat_seconds=float(os.environ.get("HEARTBEAT_SECONDS", "60")),
+            ollama_url=os.environ.get("OLLAMA_URL", cls.ollama_url).rstrip("/"),
+            vision_model=os.environ.get("VISION_MODEL", cls.vision_model),
+            text_model=os.environ.get("TEXT_MODEL", cls.text_model),
+            language=os.environ.get("STREAM_LANGUAGE", cls.language),
+            mind_path=os.environ.get("MIND_PATH", cls.mind_path),
+            image_stage=os.environ.get("IMAGE_STAGE", cls.image_stage),
+            comfy_url=os.environ.get("COMFY_URL", cls.comfy_url).rstrip("/"),
+            comfy_checkpoint=os.environ.get("COMFY_CHECKPOINT", ""),
+            comfy_size=int(os.environ.get("COMFY_SIZE", "640")),
         )

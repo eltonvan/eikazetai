@@ -100,3 +100,19 @@ Second Mint head, bark/fruit polish (PIPELINE §8), shared rotation clock.
     a separate process appears on the tree). Cost: one small query/s per open visitor; fine for SQLite at this scale.
   - `/generate` queues webcam jobs; they sit queued until a worker can do webcam (fake now, real in Phase 7).
   - Server 25 tests, worker 2, web e2e all green.
+- **Phase 5 built; text stages verified on real hardware, image stage NOT.**
+  - Real Ollama on Eitan's PC (`eitans-win-pc.tail6d1193.ts.net:11434`, minicpm-v + qwen2.5:7b): 4 jobs (3 owner photos,
+    1 webcam-style) → **~27–32 s per item** end to end (describe ≈ 11 s, stream ≈ 17–25 s; first cold load of the vision
+    model took 46 s). `/api/ps` was empty after every stage. Streams 950–1500 chars, invented names/backstories.
+  - **Quality finding**: first prompts leaked the project's own vocabulary ("PapayaScreens", "Echo", "Gazer") into every
+    story and the memory loop amplified it. Fixed by neutral system prompt, abstract-only obsessions (no proper nouns),
+    "new names every time", only 4 recent thoughts shown. Remaining: some phrase lock-in ("hums of light") — a 7B model;
+    tune prompts in `real.py` or try `qwen2.5-coder`-free larger text models. Judge the prose yourself; it's decent, not great.
+  - ComfyUI client + workflow (`workflows/img2img.json`) + chunk/denoise planner are tested against a **fake ComfyUI**
+    only (port 8188 on the PC was unreachable and SSH is down). **Unverified on the 4060**: checkpoint availability,
+    pass time, VRAM at 640 px, and the workflow's node wiring on the installed ComfyUI version. First real run: `--check`.
+  - Defaults chosen from the models actually installed: minicpm-v (5.5 GB) for vision; llama3.2-vision (7.8 GB) is too
+    big for 8 GB with context; no Qwen2.5-VL installed.
+  - Owner photos are uploaded to ComfyUI's input dir (disk) — fine for owner photos; webcam frames never go there
+    (the webcam path starts from generated noise).
+  - Worker tests: 14 (fake Ollama + fake ComfyUI incl. VRAM-order assertions); `--check` preflight added.

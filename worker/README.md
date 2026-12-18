@@ -8,3 +8,15 @@ Tests (needs `server/.venv` set up too — spawns a real server): `.venv/bin/pyt
 Protocol: `claim` (lease 15 min, returns a per-claim token) → heartbeat every 60 s → `complete` (multipart) or `fail`.
 A worker whose lease expired and was re-leased gets 409 and abandons the job. Owner photos are fetched from `/media`;
 webcam jobs have no image at all. Nothing is written to disk by the worker.
+
+## Real mode (Ollama + ComfyUI)
+    python -m elton_worker --check        # preflight: server token, Ollama models, VRAM empty, ComfyUI + checkpoint
+    python -m elton_worker --once         # real pipeline, drain queue
+    python -m elton_worker                # real pipeline, keep polling
+Stages, strictly one model in VRAM at a time: **describe** (`VISION_MODEL`, then `keep_alive: 0` unload, verified with
+`/api/ps`) → **stream** (`TEXT_MODEL`, uses/updates `mind.md`, unload) → **manipulate** (ComfyUI chunked img2img: the
+stream is split into ~60-word chunks, 3–6 passes, denoise 0.35→0.6, 12 steps, CFG 9, each pass feeds the next;
+`/free` afterwards) → upload 768 px JPEG. Per-stage timings are logged. Prompts are constants at the top of
+`elton_worker/real.py` — tune them there. `mind.md` is plain markdown (mood, obsessions, last 30 thoughts) and can be edited by hand.
+Webcam jobs currently invent a scene from text (no frame is ever read); Phase 7 swaps in real webcam frames.
+ComfyUI needs a SD1.5-class checkpoint installed and `--listen` if it's not on the same machine.

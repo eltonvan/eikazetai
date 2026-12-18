@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 
@@ -7,6 +7,7 @@ class Result:
     description: str
     stream: str
     jpeg: bytes
+    timings: dict = field(default_factory=dict)   # stage -> seconds
 
 
 class Pipeline(Protocol):
