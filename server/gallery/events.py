@@ -1,32 +1,22 @@
-"""In-process pub/sub for SSE. One uvicorn process (SQLite home server), so this is sufficient."""
-import asyncio
-import threading
+"""SSE change detection. Each connection watches the database itself (one cheap query per tick), so changes made by
+ANY process (uvicorn, the Telegram bot, manage.py) reach browsers; no in-process bus to get out of sync with."""
+from . import services
 
-_subscribers: set[tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = set()
-_lock = threading.Lock()
-
-
-def subscribe() -> tuple[asyncio.AbstractEventLoop, asyncio.Queue]:
-    sub = (asyncio.get_running_loop(), asyncio.Queue(maxsize=100))
-    with _lock:
-        _subscribers.add(sub)
-    return sub
+TICK_SECONDS = 1.0
 
 
-def unsubscribe(sub) -> None:
-    with _lock:
-        _subscribers.discard(sub)
+def snapshot() -> dict[int, str]:
+    return {i["id"]: i["state"] for i in services.list_public()}
 
 
-def publish(event_type: str, payload: dict) -> None:
-    """Thread-safe: callable from sync code (e.g. Telegram bot thread, sync views)."""
-    with _lock:
-        subs = list(_subscribers)
-    for loop, q in subs:
-        def put(q=q):
-            if not q.full():
-                q.put_nowait((event_type, payload))
-        try:
-            loop.call_soon_threadsafe(put)
-        except RuntimeError:
-            pass  # loop closed
+def diff(known: dict[int, str]) -> list[tuple[str, dict]]:
+    """Events since `known` (mutated in place): item.new for unseen ids, item.processed when one finishes."""
+    out = []
+    for it in services.list_public():
+        prev = known.get(it["id"])
+        if prev is None:
+            out.append(("item.new", it))
+        elif prev != "processed" and it["state"] == "processed":
+            out.append(("item.processed", it))
+        known[it["id"]] = it["state"]
+    return out

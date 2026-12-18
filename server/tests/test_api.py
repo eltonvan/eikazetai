@@ -81,19 +81,23 @@ def test_security_headers_and_cors(client):
     assert "Access-Control-Allow-Origin" not in bad
 
 
-async def test_sse_streams_item_new():
+async def test_sse_streams_changes_from_any_process():
+    """Inserts made outside the web process (bot, manage.py) must reach SSE clients: simulated by direct service calls."""
+    from asgiref.sync import sync_to_async
     c = AsyncClient()
     resp = await c.get("/api/events")
     assert resp["Content-Type"] == "text/event-stream"
     it = aiter(resp.streaming_content)
     assert b"retry" in await anext(it)
-    await asyncio.sleep(0.05)
-    from asgiref.sync import sync_to_async
     name, aspect = await sync_to_async(media.save_image)(png())
-    await sync_to_async(services.add_raw)("seed", name, aspect)
-    chunk = (await asyncio.wait_for(anext(it), 3)).decode()
-    assert chunk.startswith("event: item.new\ndata: ")
-    assert json.loads(chunk.split("data: ")[1])["state"] == "new"
+    row = await sync_to_async(services.add_raw)("seed", name, aspect)
+    chunk = (await asyncio.wait_for(anext(it), 4)).decode()
+    assert chunk.startswith("event: item.new\ndata: ") and json.loads(chunk.split("data: ")[1])["id"] == row.id
+    # processing it later emits item.processed
+    pname, _ = await sync_to_async(media.save_image)(png())
+    await sync_to_async(Item.objects.filter(id=row.id).update)(state="processed", processed_file=pname, stream="s")
+    chunk = (await asyncio.wait_for(anext(it), 4)).decode()
+    assert chunk.startswith("event: item.processed") and '"stream": "s"' in chunk
     await it.aclose()
 
 

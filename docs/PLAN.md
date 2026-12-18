@@ -89,7 +89,14 @@ Second Mint head, bark/fruit polish (PIPELINE §8), shared rotation clock.
   - **[R] uvicorn does not exit on SIGTERM while SSE clients are connected** (found when the test could not stop it).
     Phase 8: run with `--timeout-graceful-shutdown 5`.
   - Open: the spec says stories about people are fiction; the page shows no disclaimer yet. Suggest a one-line footer. **[?]**
-- **[R] Event bus is in-process.** SSE only hears changes made inside the uvicorn process. That's fine for the worker API
-  (arrives over HTTP) but NOT for `manage.py seed` or a separately-run Telegram bot: I confirmed a separate process's
-  insert does not reach SSE clients. Plan: run the bot inside the ASGI process, and make SSE also poll the DB
-  (cheap, every ~2 s) as a fallback so any process can add items. Must be done before Phase 4. Run uvicorn with ONE worker.
+- **Phase 4 done**: owner-only Telegram bot (`manage.py runbot`, python-telegram-bot, long polling: no webhook, nothing
+  exposed). Photo (largest size, or image document) → EXIF-stripped item → auto-queued; `/status`, `/generate N`
+  (max 10), `/requeue ID`. Every handler sits behind `filters.User(owner) & ChatType.PRIVATE`: strangers and group
+  chats get no reply at all (tested). Token never logged (httpx INFO logging, which prints URLs, is silenced).
+  Tested against a fake Telegram Bot API with the real PTB stack (photo→item→public list, commands, stranger ignored);
+  **not tested against real Telegram** (no token here): needs Eitan's BotFather token + his numeric id.
+  - **SSE rewritten**: the in-process bus is gone; every SSE connection watches the DB once a second, so items added by the
+    bot, `manage.py`, or the worker API all reach browsers (≤ ~1 s latency). Verified in a real browser (item inserted by
+    a separate process appears on the tree). Cost: one small query/s per open visitor; fine for SQLite at this scale.
+  - `/generate` queues webcam jobs; they sit queued until a worker can do webcam (fake now, real in Phase 7).
+  - Server 25 tests, worker 2, web e2e all green.

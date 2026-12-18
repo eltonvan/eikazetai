@@ -5,7 +5,6 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from . import events
 from .models import Item, WorkerStatus
 
 MAX_ATTEMPTS = 3
@@ -36,7 +35,6 @@ def list_public() -> list[dict]:
 
 def add_raw(source: str, raw_file: str, aspect: float) -> Item:
     item = Item.objects.create(source=source, state=S.NEW, aspect=aspect, raw_file=raw_file, created_at=timezone.now())
-    events.publish("item.new", to_public(item))
     if source == Item.Source.TELEGRAM:  # owner photos auto-queue
         queue(item.id)
         item.refresh_from_db()
@@ -53,7 +51,6 @@ def add_processed(*, source: str, processed_file: str, aspect: float, stream: st
     item = Item.objects.create(source=source, state=S.PROCESSED, aspect=aspect, raw_file=raw_file,
                                processed_file=processed_file, stream=stream, description=description,
                                created_at=now, processed_at=now)
-    events.publish("item.new", to_public(item))
     return item
 
 
@@ -115,7 +112,6 @@ def complete(item_id: int, token: str, *, stream: str, description: str, process
         aspect=aspect if (first_visible and aspect) else item.aspect,
         processed_at=now, lease_until=None, lease_token=None, last_error=None)
     item.refresh_from_db()
-    events.publish("item.new" if first_visible else "item.processed", to_public(item))
     return item
 
 

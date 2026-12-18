@@ -101,8 +101,7 @@ check('fake worker processed the webcam job', (w.stderr + '').includes('processe
 let grown = false;
 for (let i = 0; i < 40 && !grown; i++) {                 // SSE needs real time to deliver
   await sleep(250);
-  await run(page, 2);
-  grown = await page.evaluate(() => window.__tree.screens.hangers.length > 8 || window.__tree.director.state !== 'idle');
+  grown = await page.evaluate(() => window.__tree.screens.hangers.length > 8 || window.__tree.director.queue.length > 0 || window.__tree.director.job?.kind === 'hang');
 }
 await run(page, 60, `T.screens.hangers.length === 9`);
 const n1 = await page.evaluate(() => window.__tree.screens.hangers.length);
@@ -111,6 +110,12 @@ const cam = await page.evaluate(() => { const h = window.__tree.screens.hangers.
 check('webcam-origin item has stream, shown processed (no raw)', !!cam?.stream);
 await page.evaluate(() => { window.__tree.camera.position.set(0, 3, 9); window.__tree.camera.lookAt(0, 3.5, 0); });
 await snap(page, 'B_tree_with_new_item.png');
+
+// an item created by a *different process* (what the Telegram bot does) must reach the open page via SSE
+manage('seed', '1');
+for (let i = 0; i < 40; i++) { await sleep(250); if (await page.evaluate(() => window.__tree.director.queue.some((q) => q.id === 10) || window.__tree.screens.hangers.length > 9 || window.__tree.director.job?.item?.id === 10)) break; }
+await run(page, 90, `T.screens.hangers.length === 10`);
+check('item inserted by another process appears via SSE', (await page.evaluate(() => window.__tree.screens.hangers.length)) === 10);
 
 // ---------- C. server dies mid-session ----------
 console.log('--- C. server dies');
@@ -130,11 +135,11 @@ const b2 = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftsh
 const c2 = await b2.newContext({ viewport: { width: 1280, height: 720 } });
 const URL2 = `http://127.0.0.1:8792/?freeze&skipgate&capture&api=${encodeURIComponent(BASE)}`;
 const p1 = await boot(c2, URL2);
-check('CORS: cross-origin page loads items from API', (await p1.evaluate(() => window.__tree.screens.hangers.length)) === 9);
+check('CORS: cross-origin page loads items from API', (await p1.evaluate(() => window.__tree.screens.hangers.length)) === 10);
 srv.kill('SIGKILL'); await sleep(500);
 const p4 = await boot(c2, URL2);                         // same origin => localStorage cache
 const cached = await p4.evaluate(() => ({ n: window.__tree.screens.hangers.length, streams: window.__tree.screens.hangers.filter((h) => h.item.stream).length }));
-check('cold start with dead API uses cached metadata', cached.n === 9 && cached.streams === 5, JSON.stringify(cached));
+check('cold start with dead API uses cached metadata', cached.n === 10 && cached.streams === 6, JSON.stringify(cached));
 await run(p4, 300, `T.wall.busy`);
 check('replays stored streams on the wall without a server', await p4.evaluate(() => window.__tree.wall.busy));
 await run(p4, 40);

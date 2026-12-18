@@ -25,6 +25,9 @@ MEDIA_DIR = DATA_DIR / "media"
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 WEB_DIST = env("WEB_DIST") or None
 WORKER_TOKEN = env("WORKER_TOKEN") or None
+TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN") or None
+TELEGRAM_OWNER_ID = int(env("TELEGRAM_OWNER_ID") or 0) or None
+TELEGRAM_API_BASE = env("TELEGRAM_API_BASE") or None   # tests only: fake Bot API
 MAX_UPLOAD_BYTES = int(env("MAX_UPLOAD_MB", "15")) * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_BYTES
 

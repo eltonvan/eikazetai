@@ -2,6 +2,7 @@ import asyncio
 import json
 import re
 
+from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.views.decorators.http import require_GET
@@ -23,21 +24,22 @@ def items(request):
 
 
 async def sse(request):
-    """GET /api/events — async view; needs an ASGI server (uvicorn)."""
-    sub = events.subscribe()
-    _, q = sub
+    """GET /api/events — async view; needs an ASGI server (uvicorn). Emits item.new / item.processed."""
+    known = await sync_to_async(events.snapshot)()
 
     async def stream():
-        try:
-            yield b"retry: 3000\n\n"
-            while True:
-                try:
-                    kind, payload = await asyncio.wait_for(q.get(), timeout=25)
-                    yield f"event: {kind}\ndata: {json.dumps(payload)}\n\n".encode()
-                except asyncio.TimeoutError:
-                    yield b": ping\n\n"
-        finally:
-            events.unsubscribe(sub)
+        yield b"retry: 3000\n\n"
+        idle = 0.0
+        while True:
+            await asyncio.sleep(events.TICK_SECONDS)
+            sent = False
+            for kind, payload in await sync_to_async(events.diff)(known):
+                yield f"event: {kind}\ndata: {json.dumps(payload)}\n\n".encode()
+                sent = True
+            idle = 0.0 if sent else idle + events.TICK_SECONDS
+            if idle >= 25:
+                yield b": ping\n\n"
+                idle = 0.0
 
     resp = StreamingHttpResponse(stream(), content_type="text/event-stream")
     resp.headers["Cache-Control"] = "no-cache, no-transform"
