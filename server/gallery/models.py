@@ -38,3 +38,17 @@ class WorkerStatus(models.Model):
     """Singleton (pk=1): when the PC last talked to us."""
     last_seen = models.DateTimeField(null=True)
     last_info = models.CharField(max_length=200, blank=True, default="")
+
+
+class AdminSession(models.Model):
+    """Server-side admin session. The cookie holds a random token; only its sha256 is stored here."""
+    token_hash = models.CharField(max_length=64, unique=True)
+    csrf = models.CharField(max_length=64)
+    created_at = models.DateTimeField()
+    expires_at = models.DateTimeField(db_index=True)
+
+
+class LoginAttempt(models.Model):
+    ip = models.CharField(max_length=64, db_index=True)
+    at = models.DateTimeField(db_index=True)
+    ok = models.BooleanField()

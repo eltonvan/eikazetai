@@ -28,6 +28,13 @@ WORKER_TOKEN = env("WORKER_TOKEN") or None
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN") or None
 TELEGRAM_OWNER_ID = int(env("TELEGRAM_OWNER_ID") or 0) or None
 TELEGRAM_API_BASE = env("TELEGRAM_API_BASE") or None   # tests only: fake Bot API
+# Admin (Phase 6). The hash comes from `manage.py hashpassword`; the plain password never touches disk or the bundle.
+ADMIN_PASSWORD_HASH = env("ADMIN_PASSWORD_HASH") or None
+ADMIN_SESSION_HOURS = int(env("ADMIN_SESSION_HOURS", "12"))
+# Behind cloudflared every request comes from the tunnel, so REMOTE_ADDR is useless for rate limiting.
+# Set to CF-Connecting-IP ONLY if the app is reachable exclusively through the tunnel (otherwise it is spoofable).
+CLIENT_IP_HEADER = env("CLIENT_IP_HEADER") or None
+ADMIN_COOKIE_SECURE = not DEBUG
 MAX_UPLOAD_BYTES = int(env("MAX_UPLOAD_MB", "15")) * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_BYTES
 

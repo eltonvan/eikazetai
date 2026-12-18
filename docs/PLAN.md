@@ -116,3 +116,16 @@ Second Mint head, bark/fruit polish (PIPELINE §8), shared rotation clock.
   - Owner photos are uploaded to ComfyUI's input dir (disk) — fine for owner photos; webcam frames never go there
     (the webcam path starts from generated noise).
   - Worker tests: 14 (fake Ollama + fake ComfyUI incl. VRAM-order assertions); `--check` preflight added.
+
+- **Phase 6 done**: `/admin` page + `/api/admin/{login,logout,status,generate,requeue}`. argon2id hash from env
+  (`manage.py hashpassword`; plain password never stored), server-side sessions (random token, only its sha256 stored),
+  cookie HttpOnly + SameSite=Strict + path `/api/admin/` (+Secure when not DEBUG), per-session CSRF token header + Origin
+  check on every POST, `Cache-Control: no-store`, page renders server strings via `textContent` only. Rate limits are
+  evaluated BEFORE hashing (5/min/IP; 10 fails/15 min/IP → 15 min lockout; 40 fails/h globally). 24 new server tests; a
+  real-browser test (`web/tests/admin.mjs`) covers wrong password, login, generate, cookie flags, forged cross-site
+  requests (blocked), and lockout where even the correct password is refused.
+  - **[R] Client IP**: behind cloudflared the socket address is the tunnel, so per-IP limits would lump everyone together.
+    `CLIENT_IP_HEADER=CF-Connecting-IP` fixes that, but is only safe if the app is reachable ONLY via the tunnel (Phase 8:
+    bind to the Docker network, no published port).
+  - **[R] Global lockout is a deliberate trade-off**: a botnet can pause admin login for up to an hour. Telegram stays the fallback.
+  - Eitan must still run `hashpassword` and put the hash in `server/.env`; no admin password exists yet.

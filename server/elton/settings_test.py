@@ -8,3 +8,6 @@ os.environ["WORKER_TOKEN"] = "test-worker-token"
 os.environ.pop("WEB_DIST", None)
 
 from .settings import *  # noqa: E402,F401,F403
+from django.contrib.auth.hashers import make_password  # noqa: E402
+
+ADMIN_PASSWORD_HASH = make_password("correct horse battery", hasher="argon2")
