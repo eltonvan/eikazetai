@@ -27,6 +27,9 @@
   #mixer.open { display: flex; }
   #mixer label { display: grid; grid-template-columns: 78px 130px; align-items: center; gap: 10px; }
   #mixer input { width: 130px; accent-color: #ff5a43; cursor: pointer; }
+  #mixer button { background: transparent; color: #cfd3e6; border: 1px solid rgba(255,255,255,.3); padding: 7px 10px; font: inherit; font-size: 11px; cursor: pointer; }
+  #mixer button:hover { border-color: #ff5a43; }
+  #mix-note { font-size: 10px; opacity: .55; max-width: 220px; line-height: 1.4; }
   #now { position: fixed; left: 14px; top: 64px; width: 190px; z-index: 4; display: none; background: rgba(10,10,20,.6); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.2); cursor: pointer; font-size: 10px; line-height: 1.45; }
   #now.on { display: block; }
   #now:hover { border-color: #fff; }
@@ -61,13 +64,15 @@
   <div class="ctl"><button id="mixer-btn" aria-expanded="false">mixer</button><button id="mute" aria-pressed="false" aria-label="mute sound">sound on</button><button id="about-btn">about</button></div></header>
 <div id="mixer" role="group" aria-label="sound mixer"><label>master<input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></label>
 <label>background<input id="mix-bed" type="range" min="0" max="1" step="0.01" value="0.8"></label>
-<label>voices<input id="mix-voice" type="range" min="0" max="1" step="0.01" value="0.8"></label></div>
+<label>voices<input id="mix-voice" type="range" min="0" max="1" step="0.01" value="0.8"></label>
+<button id="mix-test">&#9654; play a test whisper</button><div id="mix-note"></div></div>
 <div id="now" role="button" tabindex="0" aria-label="last story: open picture"><img id="now-img" alt=""><div><b id="now-id"></b><span id="now-text"></span></div></div>
 <div id="about" class="modal" role="dialog" aria-label="about"><div class="card"><button class="x" aria-label="close">&times;</button>
 <h2>About</h2>
 <p>Elton&rsquo;s world is an art project: a small gallery in which a half-human, half-machine artist tends a tree. Its fruit and leaves are screens.</p>
 <p>Pictures arrive from outside &mdash; sent by the owner through a messaging bot, or imagined from the view of a public traffic camera &mdash; and are hung on the tree. Later, on a home computer, local AI models look at each picture and write an endless stream of consciousness about it, then an old image model &ldquo;hallucinates&rdquo; the picture from that text. When the artist touches a screen, the image melts into its hallucination and the stream is projected as light on the wall, whispered by invented voices over the hum of a street or a subway.</p>
 <p>Everything the machine says is invented. The names, memories and people in the streams are fiction; nothing is a record of a real person. Camera frames are never stored or shown &mdash; only the invented text and image that came out of them are kept.</p>
+<p style="opacity:.55;font-size:11px">Test whispers: Spanish voice DaveFX (CC0), French voice Siwis (University of Edinburgh, CC BY 4.0), shifted and whispered by our own processing.</p>
 <p style="opacity:.55;font-size:11px">Click a screen, or press I, to see it larger. Click and drag to look around, or press F for first person.</p></div></div>
 <div id="panel" class="modal" role="dialog" aria-label="picture"><div class="card"><button class="x" aria-label="close">&times;</button>
 <div class="pic"><img id="panel-img" alt=""><div class="tabs"><button data-k="raw">original</button><button data-k="processed">hallucinated</button><button class="listen" id="panel-listen">&#9654; listen</button></div></div>

@@ -125,6 +125,13 @@ const pres = await page.evaluate(async () => {
   return { voices: T.sound.stats.voices, busy: T.wall.busy };
 });
 check('presenting an item with audio starts the whisper and the wall text', pres.voices === 1 && pres.busy, JSON.stringify(pres));
+const tw = await page.evaluate(async () => {
+  const T = window.__tree; document.getElementById('mixer-btn').click();
+  const before = T.sound.stats.voices; document.getElementById('mix-test').click();
+  for (let i = 0; i < 60 && T.sound.stats.voices === before; i++) await new Promise((r) => setTimeout(r, 100));
+  return { played: T.sound.stats.voices - before, note: document.getElementById('mix-note').textContent, busy: T.wall.busy };
+});
+check('"play a test whisper" plays a real stored whisper from the server and types it on the wall', tw.played === 1 && /playing es-man/.test(tw.note) && tw.busy, JSON.stringify(tw));
 await page.evaluate(() => { window.__tree.camera.position.set(0, 3, 9); window.__tree.camera.lookAt(0, 3.5, 0); });
 await snap(page, 'B_tree_with_new_item.png');
 
