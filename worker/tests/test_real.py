@@ -20,7 +20,7 @@ def jpeg(w=400, h=300):
 def rig(tmp_path):
     o = FakeOllama(); c = FakeComfy(o)
     cfg = Config(server_url="x", token="t", poll_seconds=1, heartbeat_seconds=60, ollama_url=o.url, comfy_url=c.url,
-                 mind_path=str(tmp_path / "mind.md"), comfy_size=640, webcam_sources="/nonexistent-sources.yaml")
+                 mind_path=str(tmp_path / "mind.md"), comfy_size=640, webcam_sources="/nonexistent-sources.yaml", voice_stage="off")
     o.events = c.events = o.events          # one shared, ordered event log
     yield o, c, cfg
     o.close(); c.close()

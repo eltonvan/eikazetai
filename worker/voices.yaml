@@ -1,0 +1,50 @@
+# Whisper personas. One persona is picked per item; the story is written in its language and read in its voice.
+# TTS runs on the CPU (Piper), so it never competes with the models for the 8 GB of VRAM.
+# `piper` = model name; put <name>.onnx and <name>.onnx.json in VOICES_DIR (default data/voices). Personas whose
+# model file is missing are skipped. Download: https://huggingface.co/rhasspy/piper-voices
+# `kind` sets how the whisper is shaped: masc / fem / child (formant shift; child = fem voice shifted up).
+# `licence` is the model's dataset licence as stated on its MODEL_CARD (checked 2026-12). Voices with a
+# non-commercial licence are left disabled: the site is public.
+personas:
+  - id: northern-man
+    kind: masc
+    language: English
+    lang: en
+    piper: en_GB-northern_english_male-medium
+    licence: CC-BY-SA 4.0
+    enabled: true
+  - id: spanish-man
+    kind: masc
+    language: Spanish
+    lang: es
+    piper: es_ES-davefx-medium
+    licence: CC0
+    enabled: true
+  - id: french-woman
+    kind: fem
+    language: French
+    lang: fr
+    piper: fr_FR-siwis-medium
+    licence: CC-BY 4.0 (Siwis, Univ. of Edinburgh)
+    enabled: true
+  - id: french-child
+    kind: child
+    language: French
+    lang: fr
+    piper: fr_FR-siwis-medium
+    licence: CC-BY 4.0 (Siwis, Univ. of Edinburgh)
+    enabled: true
+  - id: german-man
+    kind: masc
+    language: German
+    lang: de
+    piper: de_DE-thorsten-medium
+    licence: CC0
+    enabled: true
+  - id: hebrew-woman
+    kind: fem
+    language: Hebrew
+    lang: he
+    piper: he_IL-saspeech-medium
+    licence: custom non-commercial (OpenSLR 134)
+    enabled: false

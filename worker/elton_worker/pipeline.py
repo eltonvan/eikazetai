@@ -8,6 +8,9 @@ class Result:
     stream: str
     jpeg: bytes
     timings: dict = field(default_factory=dict)   # stage -> seconds
+    audio: bytes | None = None                    # whispered story, OGG Vorbis (optional)
+    lang: str | None = None
+    voice: str | None = None
 
 
 class Pipeline(Protocol):

@@ -43,11 +43,17 @@ class ServerClient:
             raise LeaseLost()
         r.raise_for_status()
 
-    def complete(self, job: Job, stream: str, description: str, jpeg: bytes) -> None:
+    def complete(self, job: Job, stream: str, description: str, jpeg: bytes, audio: bytes | None = None,
+                 lang: str | None = None, voice: str | None = None) -> None:
+        data = {"id": job.id, "token": job.token, "stream": stream, "description": description}
+        files = {"image": ("result.jpg", jpeg, "image/jpeg")}
+        if audio:
+            files["audio"] = ("voice.ogg", audio, "audio/ogg")
+            data.update(lang=lang or "", voice=voice or "")
         r = self.s.post(
             f"{self.base}/api/worker/complete",
-            data={"id": job.id, "token": job.token, "stream": stream, "description": description},
-            files={"image": ("result.jpg", jpeg, "image/jpeg")},
+            data=data,
+            files=files,
             timeout=120,
         )
         if r.status_code == 409:

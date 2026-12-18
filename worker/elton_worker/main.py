@@ -31,7 +31,7 @@ def process(client: ServerClient, pipeline: Pipeline, job: Job, heartbeat_s: flo
         raw = client.fetch_raw(job) if job.kind == "image" else None
         res = pipeline.run(job.id, job.kind, raw)
         del raw  # in-memory only
-        client.complete(job, res.stream, res.description, res.jpeg)
+        client.complete(job, res.stream, res.description, res.jpeg, res.audio, res.lang, res.voice)
         log.info("job %s (%s) done in %.1fs", job.id, job.kind, time.monotonic() - t0)
     except LeaseLost:
         log.warning("job %s: lease lost, abandoning", job.id)
@@ -91,6 +91,19 @@ def preflight(cfg: Config) -> int:
         line(bool(on), f"webcam sources enabled: {', '.join(on) or 'NONE (webcam jobs will fail)'}; disabled: {', '.join(x.id for x in srcs if not x.allowed) or '-'}")
     except Exception as e:
         line(False, f"webcam sources ({cfg.webcam_sources}): {e}")
+    if cfg.voice_stage == "off":
+        print("SKIP voices (VOICE_STAGE=off)")
+    else:
+        try:
+            from .voice import available, load_personas
+            every = [p for p in load_personas(cfg.voices_file) if p.enabled]
+            ready = every if cfg.voice_stage == "fake" else available(every, cfg.voices_dir)
+            line(bool(ready), f"voice personas ready: {', '.join(p.id for p in ready) or 'NONE (items will be silent)'}"
+                              + (f"; models missing: {', '.join(p.piper for p in every if p not in ready)}" if len(ready) < len(every) else ""))
+            if cfg.voice_stage == "piper":
+                import piper  # noqa: F401
+        except Exception as e:
+            line(False, f"voices ({cfg.voices_file}, {cfg.voices_dir}): {e}")
     if cfg.image_stage == "comfy":
         try:
             line(True, f"comfyui {cfg.comfy_url}, checkpoint {Comfy(cfg.comfy_url, cfg.comfy_checkpoint).check()}")
@@ -113,7 +126,7 @@ def main() -> None:
         raise SystemExit(preflight(cfg))
     if args.fake:
         from .fake import FakePipeline
-        pipeline: Pipeline = FakePipeline()
+        pipeline: Pipeline = FakePipeline(cfg.voices_file)
     else:
         from .real import RealPipeline
         pipeline = RealPipeline(cfg)

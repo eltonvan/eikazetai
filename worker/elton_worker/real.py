@@ -16,6 +16,7 @@ from .fake import _hallucinate, _noise_base
 from .ollama import Ollama
 from .webcam import Frame, FrameSource, NoFrame, load_sources
 from .pipeline import Result
+from . import voice as voicemod
 
 log = logging.getLogger("elton.worker")
 
@@ -78,6 +79,8 @@ class RealPipeline:
         self.ollama = Ollama(cfg.ollama_url)
         self.comfy = Comfy(cfg.comfy_url, cfg.comfy_checkpoint) if cfg.image_stage == "comfy" else None
         self.frames = self._frame_source(cfg)
+        self.personas = self._personas(cfg)
+        self.tts = voicemod.PiperEngine(cfg.voices_dir) if cfg.voice_stage == "piper" else (voicemod.FakeEngine() if cfg.voice_stage == "fake" else None)
 
     @staticmethod
     def _frame_source(cfg: Config) -> FrameSource | None:
@@ -88,6 +91,27 @@ class RealPipeline:
         for s in fs.sources:
             log.info("webcam source enabled: %s (terms: %s)", s.id, s.terms_url)
         return fs if fs.sources else None
+
+    @staticmethod
+    def _personas(cfg: Config) -> list[voicemod.Persona]:
+        if cfg.voice_stage == "off" or not Path(cfg.voices_file).is_file():
+            return []
+        every = voicemod.load_personas(cfg.voices_file)
+        ready = every if cfg.voice_stage == "fake" else voicemod.available(every, cfg.voices_dir)
+        ready = [p for p in ready if p.enabled]
+        for p in ready:
+            log.info("voice persona: %s (%s, %s) licence: %s", p.id, p.kind, p.language, p.licence)
+        if not ready:
+            log.warning("no usable voice personas (models missing in %s?): items will be silent", cfg.voices_dir)
+        return ready
+
+    def speak(self, text: str, persona: voicemod.Persona, seed: int) -> bytes | None:
+        """Non-fatal: a failed voice stage must never fail the item."""
+        try:
+            return voicemod.render(self.tts, text, persona, seed)
+        except Exception as e:
+            log.warning("voice stage failed (item will be silent): %s", e)
+            return None
 
     # ---- stages -------------------------------------------------------------------------------
     def describe(self, raw: bytes | None, frame: Frame | None = None) -> str:
@@ -105,8 +129,8 @@ class RealPipeline:
         finally:
             self._unload(m)
 
-    def stream(self, description: str, mind: mindmod.Mind) -> str:
-        user = STREAM_USER.format(mind=mind.render(), description=description, language=self.cfg.language)
+    def stream(self, description: str, mind: mindmod.Mind, language: str | None = None) -> str:
+        user = STREAM_USER.format(mind=mind.render(), description=description, language=language or self.cfg.language)
         opts = {"temperature": 1.1, "top_p": 0.95, "repeat_penalty": 1.12, "num_predict": 520, "num_ctx": 4096}
         text = clean_stream(self.ollama.generate(self.cfg.text_model, user, system=STREAM_SYSTEM, options=opts))
         if len(text) < MIN_CHARS // 2:     # model gave up early: one more try
@@ -178,9 +202,10 @@ class RealPipeline:
         else:
             raise NoFrame("no allowed webcam sources (worker/sources.yaml): refusing to invent a camera scene")
         mark("describe")
+        persona = voicemod.pick(self.personas, job_id) if self.tts else None
         mind = mindmod.load(self.cfg.mind_path)
         try:
-            stream = self.stream(description, mind)
+            stream = self.stream(description, mind, persona.language if persona else None)
             self.remember(stream, mind)
         finally:
             self._unload(self.cfg.text_model)
@@ -190,4 +215,8 @@ class RealPipeline:
         mark("manipulate")
         img.thumbnail((768, 768), Image.Resampling.LANCZOS)
         buf = io.BytesIO(); img.save(buf, "JPEG", quality=85)
-        return Result(description + source_note, stream, buf.getvalue(), T)   # camera label is audit info, not story material
+        audio = self.speak(stream, persona, job_id) if persona else None      # CPU only: no VRAM involved
+        if persona:
+            mark("voice")
+        return Result(description + source_note, stream, buf.getvalue(), T,
+                      audio=audio, lang=persona.lang if audio else None, voice=persona.id if audio else None)   # camera label is audit info, not story material

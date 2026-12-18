@@ -23,3 +23,19 @@ noted), keep it in memory, have the vision model describe it, and discard it. On
 model never sees the frame (its init image is generated noise). With no allowed source the job fails loudly rather than
 pretending (`WEBCAM_FALLBACK_INVENT=1` opts into invented scenes). `--check` lists enabled/disabled sources.
 ComfyUI needs a SD1.5-class checkpoint installed and `--listen` if it's not on the same machine.
+
+## Voices (Phase 9)
+Each item gets one persona from `voices.yaml` (masculine / feminine / child, several languages). The story is written in
+the persona's language, spoken by **Piper** (neural TTS, CPU only, no VRAM), then turned into a whisper by a noise
+vocoder (`elton_worker/voice.py`: keeps the spectral envelope, drops the pitch, shifts formants per persona) and stored
+as a small OGG. A failed voice stage never fails the item; it is just silent.
+
+    pip install -r requirements-voice.txt          # piper-tts is GPL-3, hence a separate file
+    # put <model>.onnx + <model>.onnx.json from huggingface.co/rhasspy/piper-voices into data/voices/
+    python -m elton_worker --check                 # lists which personas have their model
+
+Personas without a model file are skipped. Licences are recorded per voice in `voices.yaml`; the Hebrew voice is
+disabled because its dataset licence is non-commercial. `VOICE_STAGE=fake` uses a test buzz, `off` disables the stage.
+Verified here: Piper → whisper → OGG, transcribed back by faster-whisper (small): English/Spanish/French sentences came
+back word for word (one letter off); residual pitch (autocorrelation 70–400 Hz) is 0.04, i.e. noise-like. What it
+actually *sounds* like (airy? eerie? too quiet?) can only be judged by ear — tune the constants atop `voice.py`.

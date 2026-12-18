@@ -4,6 +4,7 @@ import random
 
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
+from . import voice as voicemod
 from .pipeline import Result
 
 WORDS = ("corridor river window kettle somebody counting twice remembers stairwell salt orange telephone "
@@ -33,6 +34,9 @@ def _hallucinate(img: Image.Image, rng: random.Random) -> Image.Image:
 
 
 class FakePipeline:
+    def __init__(self, voices_file: str = "voices.yaml"):
+        self.voices_file = voices_file
+
     def run(self, job_id: int, kind: str, raw: bytes | None) -> Result:
         rng = random.Random(job_id)
         if kind == "image" and raw is not None:
@@ -45,4 +49,12 @@ class FakePipeline:
             desc = "[fake description] an invented street scene"
         buf = io.BytesIO()
         out.save(buf, "JPEG", quality=85)
-        return Result(desc, _stream(rng, kind), buf.getvalue())
+        stream = _stream(rng, kind)
+        audio = lang = voice = None
+        try:                                              # fake buzz through the real whisper chain + OGG encoder
+            persona = voicemod.pick([p for p in voicemod.load_personas(self.voices_file) if p.enabled], job_id)
+            if persona:
+                audio, lang, voice = voicemod.render(voicemod.FakeEngine(), stream, persona, job_id), persona.lang, persona.id
+        except Exception as e:
+            print(f"fake voice skipped: {e}")
+        return Result(desc, stream, buf.getvalue(), audio=audio, lang=lang, voice=voice)
