@@ -108,6 +108,23 @@ const n1 = await page.evaluate(() => window.__tree.screens.hangers.length);
 check('new item grown on the tree after SSE event', n1 === 9, `${n1} screens`);
 const cam = await page.evaluate(() => { const h = window.__tree.screens.hangers.find((x) => x.item.id === 9); return h && { stream: !!h.item.stream }; });
 check('webcam-origin item has stream, shown processed (no raw)', !!cam?.stream);
+const au = await page.evaluate(async () => {
+  const h = window.__tree.screens.hangers.find((x) => x.item.id === 9); const u = h.item.audioUrl;
+  if (!u) return null; const r = await fetch(u); const b = new Uint8Array(await r.arrayBuffer());
+  return { type: r.headers.get('content-type'), magic: String.fromCharCode(...b.slice(0, 4)), lang: h.item.lang, kb: b.length / 1024 };
+});
+check('processed item carries a whispered OGG (audioUrl, lang)', au && au.type === 'audio/ogg' && au.magic === 'OggS' && !!au.lang, JSON.stringify(au));
+// presenting it with sound unlocked: the voice starts and the wall types the text over the length of the audio
+await page.evaluate(() => { window.__tree.sound.unlock(); });
+await page.waitForFunction(() => window.__tree.sound.running, null, { timeout: 5000 });
+const pres = await page.evaluate(async () => {
+  const T = window.__tree, it = T.screens.hangers.find((x) => x.item.id === 9).item;
+  while (T.wall.busy) await new Promise((r) => setTimeout(r, 100));
+  T.director.onPresent(it);
+  for (let i = 0; i < 50 && T.sound.stats.voices === 0; i++) await new Promise((r) => setTimeout(r, 100));
+  return { voices: T.sound.stats.voices, busy: T.wall.busy };
+});
+check('presenting an item with audio starts the whisper and the wall text', pres.voices === 1 && pres.busy, JSON.stringify(pres));
 await page.evaluate(() => { window.__tree.camera.position.set(0, 3, 9); window.__tree.camera.lookAt(0, 3.5, 0); });
 await snap(page, 'B_tree_with_new_item.png');
 

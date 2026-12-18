@@ -1,0 +1,199 @@
+/**
+ * Sound: a procedural street/subway bed with a little reverb, plus the whispered voice of each presented story.
+ * No audio files for the bed: it is synthesised (brown/pink noise, slow modulation, an occasional passing train).
+ * Everything tunable by ear is a named constant here. The browser only lets audio start after a user gesture:
+ * `unlock()` is called from the gate click / the mute button / first key press.
+ */
+export const MUTE_KEY = 'elton.muted.v1';
+
+const MASTER = 0.9;
+const BED_LEVEL = 0.13;          // overall level of the street/subway bed
+const RUMBLE = 1.0;              // low brown-noise rumble (subway tunnel / distant traffic)
+const HISS = 0.45;               // mid band hiss (tyres, ventilation)
+const TRAIN_EVERY_S: [number, number] = [35, 80];    // a train passes every 35-80 seconds
+const TRAIN_LEVEL = 10;  // bandpassed brown noise is quiet; this is makeup gain
+const REVERB_S = 2.6;            // reverb tail length
+const REVERB_WET = 0.38;         // how much of bed and voice goes through the reverb
+const VOICE_GAIN = 2.2;          // whispers come out of the worker at a fixed quiet RMS (0.06); this lifts them
+const GHOST_DELAY_S = 0.17;      // a faint second voice a moment behind, like a thought echoing
+const GHOST_GAIN = 0.22;
+
+function noiseBuffer(ctx: BaseAudioContext, seconds: number, kind: 'white' | 'pink' | 'brown'): AudioBuffer {
+  const n = Math.floor(ctx.sampleRate * seconds), f = Math.min(4096, n >> 2);
+  const raw = new Float32Array(n + f);                    // n + f samples; the extra tail is folded into the head
+  let last = 0, b0 = 0, b1 = 0, b2 = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const w = Math.random() * 2 - 1;
+    if (kind === 'white') raw[i] = w;
+    else if (kind === 'brown') { last = (last + 0.02 * w) / 1.02; raw[i] = last * 3.5; }
+    else { b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913; raw[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
+  }
+  const buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+  d.set(raw.subarray(0, n));
+  for (let i = 0; i < f; i++) { const a = i / f; d[i] = raw[i] * a + raw[n + i] * (1 - a); }   // seamless loop
+  return buf;
+}
+
+function reverbImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+  const n = Math.floor(ctx.sampleRate * seconds);
+  const buf = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6);
+  }
+  return buf;
+}
+
+export class Sound {
+  ctx: AudioContext | null = null;
+  muted: boolean;
+  private master!: GainNode;
+  private bus!: GainNode;            // dry sum of bed + voice
+  private send!: GainNode;           // into reverb
+  private analyser!: AnalyserNode;
+  private meterBuf!: Float32Array<ArrayBuffer>;
+  private voiceNode: GainNode | null = null;
+  private trainTimer = 0;
+  onChange: (muted: boolean) => void = () => {};
+  /** Set by the debug hook / tests: counts of what happened. */
+  stats = { voices: 0, trains: 0 };
+
+  constructor(private low = false) {
+    let m = false;
+    try { m = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* private mode */ }
+    this.muted = m;
+  }
+
+  get running() { return !!this.ctx && this.ctx.state === 'running'; }
+
+  /** Call from a user gesture. Safe to call repeatedly. */
+  unlock() {
+    if (!this.ctx) this.build();
+    void this.ctx!.resume();
+  }
+
+  private build() {
+    const AC = window.AudioContext ?? (window as any).webkitAudioContext;
+    const ctx: AudioContext = new AC();
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : MASTER;
+    this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 2048;
+    this.meterBuf = new Float32Array(this.analyser.fftSize);
+    this.master.connect(this.analyser); this.master.connect(ctx.destination);
+
+    this.bus = ctx.createGain(); this.bus.connect(this.master);
+    this.send = ctx.createGain(); this.send.gain.value = REVERB_WET;
+    if (!this.low) {                                         // low-power: no convolver (it is the expensive node)
+      const conv = ctx.createConvolver(); conv.buffer = reverbImpulse(ctx, REVERB_S);
+      this.send.connect(conv); conv.connect(this.master);
+    }
+
+    this.buildBed();
+    this.scheduleTrain();
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) void this.ctx.suspend(); else void this.ctx.resume();
+    });
+  }
+
+  private tap(node: AudioNode) { node.connect(this.bus); node.connect(this.send); }
+
+  private loop(kind: 'white' | 'pink' | 'brown', seconds: number): AudioBufferSourceNode {
+    const s = this.ctx!.createBufferSource();
+    s.buffer = noiseBuffer(this.ctx!, seconds, kind); s.loop = true; s.start();
+    return s;
+  }
+
+  private buildBed() {
+    const ctx = this.ctx!;
+    const bed = ctx.createGain(); bed.gain.value = BED_LEVEL; this.tap(bed);
+    // low rumble, slowly breathing
+    const rumble = this.loop('brown', 6), rl = ctx.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 140;
+    const rg = ctx.createGain(); rg.gain.value = RUMBLE;
+    rumble.connect(rl); rl.connect(rg); rg.connect(bed);
+    this.lfo(rg.gain, 0.07, 0.25 * RUMBLE);
+    if (!this.low) {
+      // traffic / ventilation hiss
+      const hiss = this.loop('pink', 5), hb = ctx.createBiquadFilter(); hb.type = 'bandpass'; hb.frequency.value = 700; hb.Q.value = 0.6;
+      const hg = ctx.createGain(); hg.gain.value = HISS;
+      hiss.connect(hb); hb.connect(hg); hg.connect(bed);
+      this.lfo(hg.gain, 0.11, 0.3 * HISS);
+      this.lfo(hb.frequency, 0.05, 220);
+    }
+  }
+
+  private lfo(param: AudioParam, hz: number, depth: number) {
+    const ctx = this.ctx!, o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = hz; g.gain.value = depth; o.connect(g); g.connect(param); o.start();
+  }
+
+  private scheduleTrain() {
+    const [a, b] = TRAIN_EVERY_S;
+    this.trainTimer = window.setTimeout(() => { this.train(); this.scheduleTrain(); }, (a + Math.random() * (b - a)) * 1000);
+  }
+
+  /** A train passing in a tunnel: filtered noise that swells, sweeps upward, then fades. */
+  train(seconds = 11) {
+    const ctx = this.ctx; if (!ctx) return;
+    const t = ctx.currentTime, src = this.loop('brown', 4), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = 'bandpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(90, t); f.frequency.exponentialRampToValueAtTime(520, t + seconds * 0.55); f.frequency.exponentialRampToValueAtTime(140, t + seconds);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(TRAIN_LEVEL, t + seconds * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    src.connect(f); f.connect(g); const out = ctx.createGain(); out.gain.value = BED_LEVEL; g.connect(out); this.tap(out);
+    src.stop(t + seconds + 0.1);
+    this.stats.trains++;
+  }
+
+  setMuted(m: boolean) {
+    this.muted = m;
+    try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch { /* ignore */ }
+    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : MASTER, this.ctx.currentTime, 0.08);
+    this.onChange(m);
+  }
+
+  /** Whether a story should be fetched and played at all right now. */
+  get canSpeak() { return this.running && !this.muted; }
+
+  /** Fetch + play a whispered story. Resolves to its duration in seconds, or null if it could not be played. */
+  async speak(url: string): Promise<number | null> {
+    const ctx = this.ctx;
+    if (!ctx || !this.canSpeak) return null;
+    try {
+      const r = await fetch(url);
+      if (!r.ok) return null;
+      const buf = await ctx.decodeAudioData(await r.arrayBuffer());
+      this.stopVoice();
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 180;
+      const out = ctx.createGain(); out.gain.value = VOICE_GAIN;
+      src.connect(hp); hp.connect(out); this.tap(out);
+      const ghostDelay = ctx.createDelay(1); ghostDelay.delayTime.value = GHOST_DELAY_S;
+      const ghostLp = ctx.createBiquadFilter(); ghostLp.type = 'lowpass'; ghostLp.frequency.value = 2400;
+      const gg = ctx.createGain(); gg.gain.value = GHOST_GAIN;
+      out.connect(ghostDelay); ghostDelay.connect(ghostLp); ghostLp.connect(gg); this.tap(gg);
+      this.voiceNode = out;
+      src.start();
+      this.stats.voices++;
+      return buf.duration;
+    } catch (e) {
+      console.warn('voice failed', e);
+      return null;
+    }
+  }
+
+  stopVoice() {
+    if (this.voiceNode && this.ctx) { this.voiceNode.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15); }
+    this.voiceNode = null;
+  }
+
+  /** RMS of what is actually leaving the speakers (after mute). For tests and the debug hook. */
+  level(): number {
+    if (!this.ctx) return 0;
+    this.analyser.getFloatTimeDomainData(this.meterBuf);
+    let s = 0; for (const v of this.meterBuf) s += v * v;
+    return Math.sqrt(s / this.meterBuf.length);
+  }
+
+  dispose() { clearTimeout(this.trainTimer); void this.ctx?.close(); this.ctx = null; }
+}

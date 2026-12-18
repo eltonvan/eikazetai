@@ -16,6 +16,8 @@
   #cookie { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; max-width: min(92vw, 640px); box-sizing: border-box; display: none; align-items: center; gap: 14px; font-size: 11px; line-height: 1.45; letter-spacing: .04em; color: #e6e8f5; background: rgba(10,10,20,.82); border: 1px solid rgba(255,255,255,.2); padding: 10px 14px; z-index: 20; backdrop-filter: blur(6px); }
   #cookie button { background: transparent; color: inherit; border: 1px solid rgba(255,255,255,.45); padding: 6px 12px; font: inherit; cursor: pointer; flex: none; }
   #cookie button:hover { border-color: #fff; }
+  #mute { position: fixed; right: 14px; top: 12px; background: rgba(10,10,20,.55); color: #cfd3e6; border: 1px solid rgba(255,255,255,.25); padding: 8px 12px; font: inherit; font-size: 11px; letter-spacing: .1em; cursor: pointer; z-index: 5; }
+  #mute:hover { border-color: #fff; }
   #help { position: fixed; right: 14px; bottom: 52px; font-size: 10px; opacity: .45; text-align: right; pointer-events: none; }
 </style>
 </head>
@@ -23,6 +25,7 @@
 <div id="gate"><h1>enter</h1><p>click to begin</p></div>
 <div id="hud"></div>
 <div id="help"></div>
+<button id="mute" aria-pressed="false" aria-label="mute sound">sound on</button>
 <button id="mode">first person [F]</button>
 <div id="cookie" role="dialog" aria-label="cookies and storage"><span>Cookies: this site sets no cookies and has no tracking or ads. It only keeps a small copy of the gallery in your browser&rsquo;s local storage so it can keep running offline.</span><button id="cookie-ok">ok</button></div>
 <script>

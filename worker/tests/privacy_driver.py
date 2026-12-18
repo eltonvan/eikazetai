@@ -2,14 +2,16 @@
 import builtins
 import json
 import os
+import random
 import sys
 
 from elton_worker.config import Config
 from elton_worker.real import RealPipeline
 
 cfg = Config(server_url="x", token="t", poll_seconds=1, heartbeat_seconds=60, ollama_url=os.environ["OLLAMA_URL"],
-             comfy_url=os.environ["COMFY_URL"], mind_path=os.environ["MIND_PATH"], webcam_sources=os.environ["SOURCES"])
+             comfy_url=os.environ["COMFY_URL"], mind_path=os.environ["MIND_PATH"], webcam_sources=os.environ["SOURCES"], voice_stage="off")
 pipe = RealPipeline(cfg)                      # everything imported/built; from here on, watch all writes
+pipe.frames.rng = random.Random(3)           # deterministic camera choice (the fake camera also serves dark/stale frames)
 
 writes: list[str] = []
 _open, _osopen = builtins.open, os.open

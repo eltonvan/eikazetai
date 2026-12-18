@@ -102,7 +102,7 @@ def rig(tmp_path, cam, **over):
             options: {{api_base: "{cam.url}", image_base: "{cam.url}", user_header: test}}
         """))
     cfg = Config(server_url="x", token="t", poll_seconds=1, heartbeat_seconds=60, ollama_url=o.url, comfy_url=c.url,
-                 mind_path=str(tmp_path / "data" / "mind.md"), webcam_sources=str(sources), **over)
+                 mind_path=str(tmp_path / "data" / "mind.md"), webcam_sources=str(sources), voice_stage="off", **over)
     return o, c, cfg
 
 def test_webcam_job_describes_the_frame_and_records_source(tmp_path, cam):

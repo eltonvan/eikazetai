@@ -10,6 +10,9 @@ export interface Item {
   caption: string;
   /** Invented stream of consciousness; present once the item is processed. Projected on the wall when presented. */
   stream?: string;
+  /** Whispered reading of the stream (OGG), and its language code; present when the worker produced one. */
+  audioUrl?: string;
+  lang?: string;
   /** Client-side rotation bookkeeping (ms epoch), used by the director to pick what to present next. */
   lastPresentedAt?: number;
 }

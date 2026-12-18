@@ -30,7 +30,8 @@ export class WallText {
   private acc = 0;
   private maxLines: number;
   private px: number;
-  private rate = 11;        // characters per second
+  private rate = 11;        // characters per second (while real text is pending it may be paced to the audio)
+  private rtl = false;        // right-to-left script (Hebrew, Arabic): lines are drawn right-aligned
   private r = Math.random;
   private dirty = true;
   private fillerOnly = true;   // pending text is just seed filler
@@ -52,10 +53,14 @@ export class WallText {
     this.refill();
   }
 
-  /** Feed text from outside (later: the hallucinating model's own stream). */
-  push(text: string) {
+  /**
+   * Feed text from outside. `opts.seconds`: type it over about this long (the length of its whispered reading);
+   * `opts.rtl`: right-to-left script.
+   */
+  push(text: string, opts: { seconds?: number; rtl?: boolean } = {}) {
     if (this.fillerOnly) this.pending = '';         // real text starts right away, not after the filler
-    this.pending += text + '   ';
+    this.rate = opts.seconds ? Math.min(40, Math.max(6, text.length / opts.seconds)) : 11;
+    this.rtl = !!opts.rtl;    this.pending += text + '   ';
     this.realLeft += text.length + 3;
     this.fillerOnly = false;
   }
@@ -65,7 +70,7 @@ export class WallText {
 
   private refill() {
     while (this.pending.length < 400) this.pending += SEED[Math.floor(this.r() * SEED.length)];
-    if (this.realLeft <= 0) this.fillerOnly = true;
+    if (this.realLeft <= 0) { this.fillerOnly = true; this.rate = 11; }
   }
 
   private draw() {
@@ -80,7 +85,8 @@ export class WallText {
       const a = 1 - Math.min(0.75, age * 0.12);
       g.fillStyle = `rgba(255,244,222,${a})`;
       g.shadowColor = 'rgba(255,220,170,0.9)'; g.shadowBlur = 10;
-      g.fillText(ln, 20, y0 + i * lh);
+      if (this.rtl) { g.direction = 'rtl'; g.textAlign = 'right'; g.fillText(ln, W - 20, y0 + i * lh); }
+      else { g.direction = 'ltr'; g.textAlign = 'left'; g.fillText(ln, 20, y0 + i * lh); }
     });
     g.shadowBlur = 0;
     this.tex.needsUpdate = true;

@@ -196,7 +196,7 @@ small hum of street / subway with a little reverb; a mute button.
   so Hebrew voice reads a Hebrew story. Variety comes from rotation across items; in the browser a faint delayed "ghost" copy adds a murmur.
 - **[D] Ambience is procedural WebAudio** (brown/pink noise rumble, distant traffic hiss, an occasional subway pass-by, synthetic
   convolution reverb): no audio files, ~0 bytes of bundle, loops without clicks, and low-power mode gets a lighter graph.
-- **[D] Mute button** bottom-right (above "first person"), remembered in localStorage. Audio starts on the first user gesture
+- **[D] Mute button** top-right, remembered in localStorage. Audio starts on the first user gesture
   (browsers forbid autoplay), which on a normal visit is the "enter" click.
 - **[D] Wall typing is paced to the audio length** so text and whisper end together (RTL scripts are drawn right-to-left).
 - **[R] I cannot hear.** I can verify structure and numbers (levels, spectra, loop seams, mute = silence, intelligibility via a
@@ -214,3 +214,15 @@ small hum of street / subway with a little reverb; a mute button.
 3. Verify on real Piper voices here: generate whispers for en/he/es/…, check intelligibility with an ASR round-trip.
 4. Web: `audio.ts` (ambience, reverb, voice chain, mute), button, gesture unlock, wall pacing + RTL; Playwright checks via an analyser meter.
 5. Docs, commit, push.
+
+## Status (2026-12-18): built, verified by numbers, NOT yet heard by a human
+- Server: audio fields, `/media/*.ogg`, `audioUrl`/`lang` in the API (63 tests).
+- Worker: `voice.py` + `voices.yaml`; the stage is non-fatal; story language follows the persona (33 tests).
+  Real Piper (es/fr/en) -> whisper -> OGG, transcribed back by faster-whisper `small`: words came back correctly
+  (one letter off); residual pitch autocorrelation 0.04. Voices enabled: northern-man (CC-BY-SA), spanish-man (CC0),
+  french-woman + french-child (CC-BY), german-man (CC0). English female and Hebrew are NOT enabled (no clean licence found / NC).
+  The Piper voice models are not in the repo: download into `worker/data/voices/` (see worker/README.md).
+- Web: `audio.ts` (bed + train + reverb + voice + ghost), mute button, gesture unlock, wall paced to audio, RTL,
+  `?low` lighter graph. `tests/sound.mjs`: bed RMS ~0.023 (quiet), voice ~0.115, train ~2x bed, muted = exact silence, mute persists.
+- Open: tune by ear (constants named atop `audio.ts` / `voice.py`); child voice is a pitched-up adult (no native child model);
+  Hebrew story/voice untested.

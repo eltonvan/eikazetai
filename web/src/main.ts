@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Artist } from './artist';
+import { Sound } from './audio';
 import { CameraRig } from './cameraRig';
 import { Director } from './director';
 import { ScreenManager } from './screens';
@@ -55,9 +56,18 @@ world.scene.add(artistShadow);
 // only when the server was never reachable and nothing is cached.
 const useDemo = params.has('demo');
 let source: ItemSource & { manipulator: Manipulator } = useDemo ? new DemoSource() : new HttpSource(params.get('api') ?? '');
+const sound = new Sound(lowPower);
 const director = new Director(artist, tree, screens, source.manipulator, furnace);
-director.presentReady = () => !wall.busy;
-director.onPresent = (it) => { if (it.stream) wall.push(it.stream); };
+let speaking = 0;                                       // stories whose audio is still being fetched
+director.presentReady = () => !wall.busy && speaking === 0;
+director.onPresent = (it) => {
+  if (!it.stream) return;
+  const rtl = it.lang === 'he' || it.lang === 'ar';
+  if (!it.audioUrl || !sound.canSpeak) { wall.push(it.stream, { rtl }); return; }
+  speaking++;
+  sound.speak(it.audioUrl).then((seconds) => wall.push(it.stream!, { rtl, seconds: seconds ?? undefined }))
+    .finally(() => { speaking--; });                    // text types over the length of the whisper; silent if it failed
+};
 
 const hud = document.getElementById('hud')!;
 const help = document.getElementById('help')!;
@@ -120,7 +130,7 @@ addEventListener('resize', () => {
   for (let i = 0; i < 120; i++) step(1 / 60);
 
   // debug / headless hooks
-  (window as any).__tree = { source, step, render, director, rig, camera, furnace, wall, screens };
+  (window as any).__tree = { sound, source, step, render, director, rig, camera, furnace, wall, screens };
 
   if (params.has('freeze')) { render(); return; }
 
@@ -134,8 +144,13 @@ addEventListener('resize', () => {
   });
 })();
 
-// Enter gate (also where audio will be unlocked later)
+// Enter gate (the click is also the user gesture that lets audio start)
 const gate = document.getElementById('gate')!;
-const enter = () => { gate.style.opacity = '0'; setTimeout(() => gate.remove(), 1300); };
+const muteBtn = document.getElementById('mute') as HTMLButtonElement;
+const showMute = (m: boolean) => { muteBtn.textContent = m ? 'sound off' : 'sound on'; muteBtn.setAttribute('aria-pressed', String(m)); muteBtn.style.opacity = m ? '0.7' : '1'; };
+showMute(sound.muted); sound.onChange = showMute;
+muteBtn.addEventListener('click', () => { sound.unlock(); sound.setMuted(!sound.muted); muteBtn.blur(); });
+for (const ev of ['keydown', 'pointerdown'] as const) addEventListener(ev, () => { if (!sound.ctx) sound.unlock(); }, { once: false, passive: true });
+const enter = () => { sound.unlock(); gate.style.opacity = '0'; setTimeout(() => gate.remove(), 1300); };
 gate.addEventListener('click', enter);
 if (params.has('skipgate')) gate.remove();
