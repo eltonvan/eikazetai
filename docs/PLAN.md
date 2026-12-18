@@ -226,3 +226,11 @@ small hum of street / subway with a little reverb; a mute button.
   `?low` lighter graph. `tests/sound.mjs`: bed RMS ~0.023 (quiet), voice ~0.115, train ~2x bed, muted = exact silence, mute persists.
 - Open: tune by ear (constants named atop `audio.ts` / `voice.py`); child voice is a pitched-up adult (no native child model);
   Hebrew story/voice untested.
+
+## UI round (2026-12-18, Eitan's requests)
+- Top bar "Elton's world" (half-transparent, scan-line lettering made with a CSS mask to echo the reference image; no font file,
+  so nothing is downloaded), volume slider (squared curve, remembered) next to mute, About panel.
+- Click a screen (a drag is not a click) -> detail panel: picture (original / hallucinated tabs), stream, listen button. Videos do not
+  exist in the pipeline yet, so the panel shows pictures only.
+- Webcams: added Caltrans CCTV (California, ~3000 cameras, no key) next to Digitraffic (Finland, ~2200). Worker stage only; the site shows
+  webcam-derived items once the worker has processed them. Tests: web `tests/ui.mjs`, worker caltrans tests.
