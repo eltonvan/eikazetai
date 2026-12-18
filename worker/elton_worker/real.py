@@ -5,6 +5,7 @@ import logging
 import random
 import re
 import time
+from pathlib import Path
 
 from PIL import Image
 
@@ -13,6 +14,7 @@ from .comfy import Comfy, hallucinate
 from .config import Config
 from .fake import _hallucinate, _noise_base
 from .ollama import Ollama
+from .webcam import Frame, FrameSource, NoFrame, load_sources
 from .pipeline import Result
 
 log = logging.getLogger("elton.worker")
@@ -23,6 +25,12 @@ DESCRIBE_PROMPT = (
     "Describe this image plainly and concretely in 4 to 6 sentences: what is in it, who or what is shown "
     "(people only as anonymous figures: apparent age range, clothing, posture, expression; never name them or guess who "
     "they are), where it seems to be, the time of day, and the overall mood. If you are unsure, guess. Guesses are fine."
+)
+WEBCAM_PROMPT = (
+    "This is a still from a public {kind} camera in {place}. Describe plainly and concretely in 4 to 6 sentences what is "
+    "visible: place, weather, light, time of day, the road or scene, and anything happening. Any people or vehicles are "
+    "anonymous: never read out or transcribe licence plates, signs with personal names, or guess who anyone is. "
+    "If you are unsure, guess. Guesses are fine."
 )
 INVENT_PROMPT = (
     "Invent a vivid, slightly strange everyday scene as if seen through a window or a street camera: place, weather, "
@@ -69,17 +77,33 @@ class RealPipeline:
         self.cfg = cfg
         self.ollama = Ollama(cfg.ollama_url)
         self.comfy = Comfy(cfg.comfy_url, cfg.comfy_checkpoint) if cfg.image_stage == "comfy" else None
+        self.frames = self._frame_source(cfg)
+
+    @staticmethod
+    def _frame_source(cfg: Config) -> FrameSource | None:
+        path = Path(cfg.webcam_sources)
+        if not path.is_file():
+            return None
+        fs = FrameSource(load_sources(path))
+        for s in fs.sources:
+            log.info("webcam source enabled: %s (terms: %s)", s.id, s.terms_url)
+        return fs if fs.sources else None
 
     # ---- stages -------------------------------------------------------------------------------
-    def describe(self, raw: bytes | None) -> str:
-        m = self.cfg.vision_model
+    def describe(self, raw: bytes | None, frame: Frame | None = None) -> str:
+        """raw = owner photo; frame = webcam still (in memory, never persisted); neither = invent a scene (fallback only)."""
+        if frame is not None:
+            prompt = WEBCAM_PROMPT.format(kind="road weather" if frame.source.kind == "digitraffic" else "traffic", place=frame.place)
+            image = prep_for_vision(frame.data)
+        else:
+            prompt, image = DESCRIBE_PROMPT, (prep_for_vision(raw) if raw is not None else None)
+        m = self.cfg.vision_model if image is not None else self.cfg.text_model
         try:
-            if raw is None:   # webcam job: no frame in this phase. Phase 7 replaces this with a frame description.
-                return self.ollama.generate(self.cfg.text_model, INVENT_PROMPT, options={"temperature": 1.0, "num_predict": 300}).strip()
-            return self.ollama.generate(m, DESCRIBE_PROMPT, images=[prep_for_vision(raw)],
-                                        options={"temperature": 0.6, "num_predict": 350}).strip()
+            if image is None:
+                return self.ollama.generate(m, INVENT_PROMPT, options={"temperature": 1.0, "num_predict": 300}).strip()
+            return self.ollama.generate(m, prompt, images=[image], options={"temperature": 0.6, "num_predict": 350}).strip()
         finally:
-            self._unload(m if raw is not None else self.cfg.text_model)
+            self._unload(m)
 
     def stream(self, description: str, mind: mindmod.Mind) -> str:
         user = STREAM_USER.format(mind=mind.render(), description=description, language=self.cfg.language)
@@ -141,7 +165,19 @@ class RealPipeline:
             log.info("job %s stage %-10s %6.1fs", job_id, name, T[name])
 
         self.ollama.wait_unloaded()                         # start from an empty GPU
-        description = self.describe(raw if kind == "image" else None); mark("describe")
+        source_note = ""
+        if kind == "image":
+            description = self.describe(raw)
+        elif self.frames is not None:
+            frame = self.frames.grab()                       # in memory only; this local is the frame's only reference
+            source_note = f" [webcam: {frame.source.id} / {frame.label}]"
+            description = self.describe(None, frame)
+            del frame
+        elif self.cfg.webcam_fallback_invent:
+            description = self.describe(None)
+        else:
+            raise NoFrame("no allowed webcam sources (worker/sources.yaml): refusing to invent a camera scene")
+        mark("describe")
         mind = mindmod.load(self.cfg.mind_path)
         try:
             stream = self.stream(description, mind)
@@ -154,4 +190,4 @@ class RealPipeline:
         mark("manipulate")
         img.thumbnail((768, 768), Image.Resampling.LANCZOS)
         buf = io.BytesIO(); img.save(buf, "JPEG", quality=85)
-        return Result(description, stream, buf.getvalue(), T)
+        return Result(description + source_note, stream, buf.getvalue(), T)   # camera label is audit info, not story material

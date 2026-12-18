@@ -129,3 +129,27 @@ Second Mint head, bark/fruit polish (PIPELINE §8), shared rotation clock.
     bind to the Docker network, no published port).
   - **[R] Global lockout is a deliberate trade-off**: a botnet can pause admin login for up to an hour. Telegram stays the fallback.
   - Eitan must still run `hashpassword` and put the hash in `server/.env`; no admin password exists yet.
+
+- **Phase 7 done (real-hardware text path verified; image path still not)**: `worker/sources.yaml` (every source must
+  carry terms + terms_url, `allowed` must be a real boolean, a malformed file is an error) and `elton_worker/webcam.py`.
+  - **Sources**: `digitraffic-fi` is ENABLED (verified 2026-12-18: CC BY 4.0, reuse incl. commercial with credit, no key,
+    809 stations / 2268 camera presets, rate limit 6000 per 5 min per IP; ~240 KB 1280×720 frames). `sg-lta-traffic`
+    (Singapore, Open Data Licence per its listing, API open without key today but a key waitlist was announced; licence
+    text not read) is DISABLED, proposed. Hong Kong TD snapshots: not proposed (terms unverified). USGS volcano cams are
+    public domain per the multimedia gallery but need hand-picked per-camera URLs (a `url_list` adapter exists; none configured).
+  - **Selection**: random allowed source/camera; skips cameras whose image is >3 h old, undecodable, or night-dark (falls
+    back to a dark one after 6 tries); ≥2 s between requests to a source; generic UA + `Digitraffic-User` header.
+  - **Privacy boundary** is `RealPipeline.run`: the frame is one local variable, goes only to the vision model, then `del`.
+    The camera label is appended to the description AFTER the story stage (audit trail, stored server-side only, not public).
+    **Test** (`worker/tests/test_webcam.py::test_frame_is_never_written_to_disk_or_given_to_the_image_model`): runs a job
+    in a subprocess with isolated TMPDIR/HOME/cwd, records every write-mode `open`/`os.open`, scans the sandbox for the
+    frame bytes and a marker planted in its JPEG comment, and checks everything uploaded to ComfyUI is noise, not the
+    frame. I broke the code on purpose twice (write the frame to a temp file; feed it to ComfyUI) and both were caught.
+    Caveat: the frame does travel over HTTP to the Ollama server (your PC over Tailscale) and Ollama holds it in memory.
+  - **Real run** (live Digitraffic frame → minicpm-v + qwen2.5:7b on the PC, placeholder image): 33 s, VRAM empty after;
+    description correctly saw snow/road/white car; story fiction built on it.
+  - Output now carries credit data only in `sources.yaml`; **[?] the public site shows no attribution yet**. CC BY wants the
+    source credited; since we publish invented text + generated images (not the frames), the obligation is arguable, but a
+    one-line footer ("Camera data: Fintraffic / Digitraffic, CC BY 4.0 · stories are invented fiction") would settle it and
+    also be the fiction disclaimer. Awaiting Eitan's OK to add it to the page.
+  - Webcam job without any allowed source now FAILS (3 attempts) instead of inventing a scene silently.

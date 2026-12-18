@@ -1,0 +1,34 @@
+# Webcam sources the worker may use. RULES (CLAUDE.md): only sources listed here, with their terms noted; `allowed: false`
+# means never contacted. No unsecured/private cameras (Insecam/Shodan-style). No YouTube frame grabbing.
+# A frame is fetched into memory, described by the vision model, and discarded. Only invented text is kept, and the image
+# model never sees the frame (see docs/PIPELINE.md §3.2). Terms were read/verified on 2026-12-18.
+sources:
+  - id: digitraffic-fi
+    name: Fintraffic Digitraffic road weather cameras (Finland)
+    country: FI
+    kind: digitraffic
+    allowed: true            # open data, CC BY 4.0, no API key. Owner may switch this off at any time.
+    terms: >
+      Open data under Creative Commons 4.0 BY: may be distributed, remixed and built upon, even commercially, as long as the
+      source is credited ("Source: Fintraffic / Digitraffic, licence CC BY 4.0"). Weather camera images are limited to
+      6000 requests / 5 min per IP; clients should send a Digitraffic-User header. Images can show vehicles/registration plates
+      (their privacy policy says so): we never store, republish or transcribe frames.
+    terms_url: https://www.digitraffic.fi/en/terms-of-service/
+    attribution: "Source: Fintraffic / Digitraffic, licence CC BY 4.0"
+    options:
+      api_base: https://tie.digitraffic.fi
+      image_base: https://weathercam.digitraffic.fi
+      user_header: elton-art-project/worker
+
+  - id: sg-lta-traffic
+    name: LTA Traffic Images via data.gov.sg (Singapore expressways)
+    country: SG
+    kind: sg_traffic
+    allowed: false           # PROPOSED, awaiting owner approval. The API answered without a key on 2026-12-18.
+    terms: >
+      Listed as free for personal and commercial use under the Singapore Open Data Licence. The licence text itself has NOT
+      been read by us yet; data.gov.sg announced an API-key waitlist and rate-limit changes (late 2025). Read before enabling.
+    terms_url: https://data.gov.sg/datasets/d_6cdb6b405b25aaaacbaf7689bcc6fae0/view
+    attribution: "Contains information from LTA Traffic Images accessed via data.gov.sg, under the Singapore Open Data Licence"
+    options:
+      api_url: https://api.data.gov.sg/v1/transport/traffic-images

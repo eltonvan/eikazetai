@@ -20,7 +20,7 @@ def jpeg(w=400, h=300):
 def rig(tmp_path):
     o = FakeOllama(); c = FakeComfy(o)
     cfg = Config(server_url="x", token="t", poll_seconds=1, heartbeat_seconds=60, ollama_url=o.url, comfy_url=c.url,
-                 mind_path=str(tmp_path / "mind.md"), comfy_size=640)
+                 mind_path=str(tmp_path / "mind.md"), comfy_size=640, webcam_sources="/nonexistent-sources.yaml")
     o.events = c.events = o.events          # one shared, ordered event log
     yield o, c, cfg
     o.close(); c.close()
@@ -89,9 +89,10 @@ def test_mind_updated_between_jobs_and_fed_into_prompt(rig):
     assert "a ferryman counts windows" in stream_prompts[1] and "never a real identity" in stream_prompts[1] and "NEW names" in stream_prompts[1]
     assert "never name them" in [d["prompt"] for d in o.calls if d.get("images")][0]
 
-def test_webcam_job_has_no_image_input_and_starts_from_scratch(rig):
+def test_webcam_fallback_invent_has_no_image_input_and_starts_from_scratch(rig):
     o, c, cfg = rig
-    res = RealPipeline(cfg).run(3, "webcam", None)
+    from dataclasses import replace
+    res = RealPipeline(replace(cfg, webcam_sources="/nonexistent.yaml", webcam_fallback_invent=True)).run(3, "webcam", None)
     assert not any(d.get("images") for d in o.calls)                 # no vision call at all: nothing to look at
     assert c.passes[0]["denoise"] == 0.92 and len(res.stream) > 400
 

@@ -84,6 +84,13 @@ def preflight(cfg: Config) -> int:
         line(not o.loaded(), f"ollama VRAM empty (loaded: {o.loaded()})")
     except Exception as e:
         line(False, f"ollama {cfg.ollama_url}: {e}")
+    try:
+        from .webcam import load_sources
+        srcs = load_sources(cfg.webcam_sources)
+        on = [x.id for x in srcs if x.allowed]
+        line(bool(on), f"webcam sources enabled: {', '.join(on) or 'NONE (webcam jobs will fail)'}; disabled: {', '.join(x.id for x in srcs if not x.allowed) or '-'}")
+    except Exception as e:
+        line(False, f"webcam sources ({cfg.webcam_sources}): {e}")
     if cfg.image_stage == "comfy":
         try:
             line(True, f"comfyui {cfg.comfy_url}, checkpoint {Comfy(cfg.comfy_url, cfg.comfy_checkpoint).check()}")

@@ -66,12 +66,14 @@ class FakeComfy(_Base):
     def __init__(self, ollama: FakeOllama | None = None, fail_on_pass: int | None = None):
         self.ollama, self.passes, self.fail_on = ollama, [], fail_on_pass
         self.uploads = 0
+        self.upload_blobs: list[bytes] = []
         super().__init__()
 
     def handle(self, h, method, path, d):
         if path == "/object_info/CheckpointLoaderSimple":
             return h._send({"CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": [["sdxl_big.safetensors", "v1-5-pruned-emaonly.safetensors"]]}}}})
         if path == "/upload/image":
+            self.upload_blobs.append(d.get("_raw", b""))
             self.uploads += 1; return h._send({"name": f"up_{self.uploads}.png", "subfolder": "", "type": "input"})
         if path == "/prompt":
             g = d["prompt"]; by = {n["_meta"]["title"]: n["inputs"] for n in g.values()}
@@ -90,4 +92,35 @@ class FakeComfy(_Base):
             return h._send(None, raw=b.getvalue(), ctype="image/png")
         if path == "/free":
             self.events.append(("comfy.free",)); return h._send({})
+        h._send({"error": "nope"}, 404)
+
+
+class FakeCamera(_Base):
+    """A Digitraffic-shaped camera service. Serves a magenta frame carrying a unique marker in its JPEG comment segment."""
+    def __init__(self, marker: bytes = b"FRAME-MARKER-0123456789abcdef"):
+        import time
+        from email.utils import formatdate
+        self.marker, self.hits = marker, []
+        def jpeg(color, comment=b""):
+            b = io.BytesIO(); Image.new("RGB", (320, 240), color).save(b, "JPEG", comment=comment); return b.getvalue()
+        self.good, self.dark = jpeg((255, 0, 255), marker), jpeg((2, 2, 2), marker)
+        self.now = formatdate(time.time(), usegmt=True)
+        self.old = formatdate(time.time() - 6 * 3600, usegmt=True)
+        super().__init__()
+
+    def handle(self, h, method, path, d):
+        self.hits.append(path)
+        if path == "/api/weathercam/v1/stations":
+            pre = lambda i: {"id": i, "inCollection": True}
+            return h._send({"features": [
+                {"properties": {"name": "stale", "collectionStatus": "GATHERING", "presets": [pre("S0001")]}},
+                {"properties": {"name": "night", "collectionStatus": "GATHERING", "presets": [pre("D0001")]}},
+                {"properties": {"name": "good", "collectionStatus": "GATHERING", "presets": [pre("G0001")]}},
+                {"properties": {"name": "off", "collectionStatus": "REMOVED_TEMPORARILY", "presets": [pre("X0001")]}},
+                {"properties": {"name": "unlisted", "collectionStatus": "GATHERING", "presets": [{"id": "U0001", "inCollection": False}]}}]})
+        name = path.strip("/").removesuffix(".jpg")
+        if name in ("G0001", "S0001", "D0001"):
+            body = self.dark if name == "D0001" else self.good
+            h.send_response(200); h.send_header("Content-Type", "image/jpeg"); h.send_header("Content-Length", str(len(body)))
+            h.send_header("Last-Modified", self.old if name == "S0001" else self.now); h.end_headers(); h.wfile.write(body); return
         h._send({"error": "nope"}, 404)

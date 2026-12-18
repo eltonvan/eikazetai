@@ -27,6 +27,8 @@ class Config:
     image_stage: str = "comfy"          # comfy | fake (fake = placeholder image, for testing text stages without ComfyUI)
     comfy_url: str = "http://127.0.0.1:8188"
     comfy_checkpoint: str = ""          # empty = first checkpoint ComfyUI reports (prefers *v1-5*)
+    webcam_sources: str = "sources.yaml"
+    webcam_fallback_invent: bool = False  # no camera available -> invent a scene from text instead of failing the job
     comfy_size: int = 640               # working size (max side, SD1.5 likes <= ~640 on 8 GB); output is 768
 
     @classmethod
@@ -49,4 +51,6 @@ class Config:
             comfy_url=os.environ.get("COMFY_URL", cls.comfy_url).rstrip("/"),
             comfy_checkpoint=os.environ.get("COMFY_CHECKPOINT", ""),
             comfy_size=int(os.environ.get("COMFY_SIZE", "640")),
+            webcam_sources=os.environ.get("WEBCAM_SOURCES", cls.webcam_sources),
+            webcam_fallback_invent=os.environ.get("WEBCAM_FALLBACK_INVENT", "0") == "1",
         )

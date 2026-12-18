@@ -18,5 +18,8 @@ Stages, strictly one model in VRAM at a time: **describe** (`VISION_MODEL`, then
 stream is split into ~60-word chunks, 3–6 passes, denoise 0.35→0.6, 12 steps, CFG 9, each pass feeds the next;
 `/free` afterwards) → upload 768 px JPEG. Per-stage timings are logged. Prompts are constants at the top of
 `elton_worker/real.py` — tune them there. `mind.md` is plain markdown (mood, obsessions, last 30 thoughts) and can be edited by hand.
-Webcam jobs currently invent a scene from text (no frame is ever read); Phase 7 swaps in real webcam frames.
+Webcam jobs (Phase 7) grab ONE frame from a source in `sources.yaml` (only `allowed: true` ones, each with its terms
+noted), keep it in memory, have the vision model describe it, and discard it. Only the invented text is stored; the image
+model never sees the frame (its init image is generated noise). With no allowed source the job fails loudly rather than
+pretending (`WEBCAM_FALLBACK_INVENT=1` opts into invented scenes). `--check` lists enabled/disabled sources.
 ComfyUI needs a SD1.5-class checkpoint installed and `--listen` if it's not on the same machine.
