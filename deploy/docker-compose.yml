@@ -38,7 +38,7 @@ services:
     image: cloudflare/cloudflared:2026.12.2
     restart: unless-stopped
     command: tunnel --no-autoupdate run
-    environment: { TUNNEL_TOKEN: "${TUNNEL_TOKEN:?set TUNNEL_TOKEN in deploy/.env}" }
+    environment: { TUNNEL_TOKEN: "${TUNNEL_TOKEN:-}" }
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
