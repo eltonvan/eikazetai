@@ -13,12 +13,14 @@
   #hud { position: fixed; left: 16px; bottom: 14px; font-size: 11px; opacity: .65; letter-spacing: .08em; pointer-events: none; text-shadow: 0 1px 4px #000; max-width: 60vw; }
   #mode { position: fixed; right: 14px; bottom: 12px; background: rgba(10,10,20,.55); color: #cfd3e6; border: 1px solid rgba(255,255,255,.25); padding: 8px 12px; font: inherit; font-size: 11px; letter-spacing: .1em; cursor: pointer; backdrop-filter: blur(6px); }
   #mode:hover { border-color: #fff; }
+  #note { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); max-width: 88vw; box-sizing: border-box; text-align: center; font-size: 11px; line-height: 1.4; letter-spacing: .1em; color: #e6e8f5; background: rgba(10,10,20,.6); padding: 6px 14px; pointer-events: none; backdrop-filter: blur(4px); z-index: 5; }
   #help { position: fixed; right: 14px; bottom: 52px; font-size: 10px; opacity: .45; text-align: right; pointer-events: none; }
 </style>
 </head>
 <body>
 <div id="gate"><h1>enter</h1><p>click to begin</p></div>
 <div id="hud"></div>
+<div id="note">an art project &middot; everything written here is only the artist&rsquo;s imagination</div>
 <div id="help"></div>
 <button id="mode">first person [F]</button>
 <script type="module" src="/src/main.ts"></script>
