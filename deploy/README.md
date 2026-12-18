@@ -16,12 +16,12 @@ came through Cloudflare, even with a valid token; the PC connects over Tailscale
    - `python3 -c "import secrets; print(secrets.token_urlsafe(48))"` → `WORKER_TOKEN` (same value goes in the PC's `worker/.env`)
    - `docker compose run --rm --no-deps server python manage.py hashpassword` → `ADMIN_PASSWORD_HASH='...'` (keep the single quotes)
    - `TELEGRAM_BOT_TOKEN` from @BotFather, `TELEGRAM_OWNER_ID` from @userinfobot.
-   - `ALLOWED_HOSTS` = public hostname + the server's Tailscale name/IP + `localhost,127.0.0.1`; `SITE_ORIGIN=https://<public hostname>`;
-     `WORKER_BIND=<server tailscale ip>`.
+   - `ALLOWED_HOSTS=elton.duoplay.ing,mac-server.tail6d1193.ts.net,localhost,127.0.0.1`; `SITE_ORIGIN=https://elton.duoplay.ing`;
+     `WORKER_BIND=100.126.41.46` (mac-server's Tailscale IP; confirm with `tailscale ip -4`). These are already the defaults in `.env.example`.
 
 ## 2. Cloudflare tunnel (token mode)
 Zero Trust dashboard → Networks → Tunnels → **Create a tunnel** (Cloudflared) → copy the token into `TUNNEL_TOKEN`.
-Add a **Public hostname**: `elton.<yourdomain>` → service type **HTTP**, URL **`server:8787`** (cloudflared runs in the same compose network).
+Add a **Public hostname**: `elton.duoplay.ing` → service type **HTTP**, URL **`server:8787`** (cloudflared runs in the same compose network).
 Recommended in Cloudflare (Security → WAF → Rate limiting): rate-limit `POST /api/admin/login` (e.g. 10/min/IP) as a second layer;
 the app already limits to 5/min/IP and locks out. Don't cache `/api/*` or `/admin` (the app already sends `no-store`).
 (Locally-managed tunnels with a credentials file: see `cloudflared/config.example.yml`.)
@@ -32,10 +32,10 @@ docker compose up -d --build
 docker compose ps            # server should become (healthy); bot, backup, cloudflared Up
 docker compose logs -f bot   # "bot running (owner …)"
 ```
-Open `https://elton.<yourdomain>/` (the 3D gallery) and `/admin` (log in, generate jobs). Send the bot a photo.
+Open `https://elton.duoplay.ing/` (the 3D gallery) and `/admin` (log in, generate jobs). Send the bot a photo.
 
 ## 4. The worker PC (Windows)
-In `worker/.env`: `SERVER_URL=http://<server tailscale name or ip>:8787`, same `WORKER_TOKEN`, Ollama/ComfyUI settings.
+In `worker/.env`: `SERVER_URL=http://mac-server.tail6d1193.ts.net:8787`, same `WORKER_TOKEN`, Ollama/ComfyUI settings.
 `python -m elton_worker --check` must say OK for the server before you run it. Not through the tunnel: that returns 404 by design.
 
 ## 5. Backups and restore

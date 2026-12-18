@@ -170,3 +170,10 @@ Second Mint head, bark/fruit polish (PIPELINE §8), shared rotation clock.
   - Local test env was torn down; Docker images/volumes I created were removed; I started OrbStack (it was stopped).
 - **Phases 0–8 are all built.** Remaining for Eitan: run the first real ComfyUI item on the 4060, approve camera sources,
   create the Cloudflare tunnel + deploy, set the admin password hash, Telegram `runbot` against the real bot.
+
+- **Deployment targets set (Eitan)**: public site `https://elton.duoplay.ing` (Cloudflare tunnel), home server
+  `mac-server.tail6d1193.ts.net` (Tailscale IP 100.126.41.46), worker → `http://mac-server.tail6d1193.ts.net:8787`.
+- **Footer disclaimer removed at Eitan's request** ("it's art, people should understand it"); replaced by a **cookie/storage
+  notice** (first visit only, dismissible, remembered in localStorage). Its text is deliberately literal: the public site sets
+  NO cookies and has no tracking/ads; it only caches the gallery in local storage. (The only cookie anywhere is the owner's
+  admin session cookie after logging in at /admin.) The earlier open item about a fiction disclaimer is closed by decision.
