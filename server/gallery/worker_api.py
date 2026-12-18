@@ -71,7 +71,7 @@ def heartbeat(request):
 
 @worker_auth
 def complete(request):
-    """multipart: id, token, stream, description, image (file)"""
+    """multipart: id, token, stream, description, image (file); optional: audio (ogg file), lang, voice"""
     item_id, token = _ids(request.POST)
     stream = (request.POST.get("stream") or "").strip()
     desc = (request.POST.get("description") or "").strip()
@@ -80,12 +80,25 @@ def complete(request):
         return JsonResponse({"error": "id, stream and image are required"}, status=400)
     if len(stream) > MAX_STREAM or len(desc) > MAX_DESC or f.size > settings.MAX_UPLOAD_BYTES:
         return JsonResponse({"error": "too large"}, status=413)
+    lang = (request.POST.get("lang") or "").strip()[:12] or None
+    voice = (request.POST.get("voice") or "").strip()[:60] or None
+    audio = request.FILES.get("audio")
+    if audio is not None and audio.size > media.MAX_AUDIO_BYTES:
+        return JsonResponse({"error": "audio too large"}, status=413)
     try:
         name, aspect = media.save_image(f.read(), 768)
     except media.MediaError:
         return JsonResponse({"error": "image not decodable"}, status=400)
-    if not services.complete(item_id, token, stream=stream, description=desc, processed_file=name, aspect=aspect):
-        media.remove(name)
+    audio_name = None
+    if audio is not None:
+        try:
+            audio_name = media.save_audio(audio.read())
+        except media.MediaError:
+            media.remove(name)
+            return JsonResponse({"error": "audio must be an ogg file"}, status=400)
+    if not services.complete(item_id, token, stream=stream, description=desc, processed_file=name, aspect=aspect,
+                             audio_file=audio_name, lang=lang, voice=voice):
+        media.remove(name); media.remove(audio_name)
         return JsonResponse({"error": "lease lost"}, status=409)
     return JsonResponse({"ok": True})
 

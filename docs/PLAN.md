@@ -177,3 +177,40 @@ Second Mint head, bark/fruit polish (PIPELINE §8), shared rotation clock.
   notice** (first visit only, dismissible, remembered in localStorage). Its text is deliberately literal: the public site sets
   NO cookies and has no tracking/ads; it only caches the gallery in local storage. (The only cookie anywhere is the owner's
   admin session cookie after logging in at /admin.) The earlier open item about a fiction disclaimer is closed by decision.
+
+---
+# Phase 9 — Sound (requested by Eitan, 2026-12-18)
+Ask: a soft whisper of each stream's text in different voices (masculine, feminine, childish) and different languages; under it a
+small hum of street / subway with a little reverb; a mute button.
+
+## Design (decisions **[D]**, risks **[R]**)
+- **[D] Voices are rendered offline on the PC, not in the browser.** Browser `speechSynthesis` can't whisper, can't be routed through
+  reverb/effects, sounds different on every device, and has patchy Hebrew/Arabic. Pre-rendering gives everybody the same sound,
+  and the site keeps replaying with the PC switched off (audio is stored next to the stream like the image).
+- **[D] TTS = Piper (ONNX, runs on CPU)** so it never competes with Ollama/ComfyUI for the 8 GB of VRAM. 193 voices / 64 languages
+  incl. Hebrew (`he_IL saspeech`), Arabic, Russian, Spanish, French… (verified from the live voice catalogue).
+- **[D] The whisper is made by signal processing, not by a "whisper voice"**: speech → STFT → smoothed spectral envelope → re-excited with
+  noise (what a whisper physically is: no vocal-fold pitch, shaped noise). Because pitch disappears, "masculine / feminine / child"
+  come from the voice model + a **formant scale** (child ≈ ×1.25, adult male ≈ ×0.92) applied to the envelope. Stored as small mono OGG Vorbis.
+- **[D] One persona per item** (voice + language); the story is *written in that persona's language* (`STREAM_LANGUAGES`),
+  so Hebrew voice reads a Hebrew story. Variety comes from rotation across items; in the browser a faint delayed "ghost" copy adds a murmur.
+- **[D] Ambience is procedural WebAudio** (brown/pink noise rumble, distant traffic hiss, an occasional subway pass-by, synthetic
+  convolution reverb): no audio files, ~0 bytes of bundle, loops without clicks, and low-power mode gets a lighter graph.
+- **[D] Mute button** bottom-right (above "first person"), remembered in localStorage. Audio starts on the first user gesture
+  (browsers forbid autoplay), which on a normal visit is the "enter" click.
+- **[D] Wall typing is paced to the audio length** so text and whisper end together (RTL scripts are drawn right-to-left).
+- **[R] I cannot hear.** I can verify structure and numbers (levels, spectra, loop seams, mute = silence, intelligibility via a
+  speech-recognition round-trip on the whispers), not taste. Every level/filter is a named constant in `web/src/audio.ts` and
+  `worker/elton_worker/voice.py`; Eitan must listen and tell me what to change.
+- **[R] Licences differ per voice** (some Piper voices are research/non-commercial). Each persona in `worker/voices.yaml` records
+  its licence; I only enable ones I could read. The `piper-tts` package itself is GPL-3 from v1.3 (the worker is not distributed
+  as a product; noted anyway).
+- **[R] Hebrew quality**: Piper's Hebrew voice phonemizes undiacritised text; I'll measure intelligibility by round-trip, not assume.
+- **[R] Size/bandwidth**: ~1000 chars ≈ 60–90 s of audio ≈ 150–350 KB OGG per item, fetched only when presented and unmuted.
+
+## Steps
+1. Server: `audio_file`, `lang` on items; worker `complete` accepts optional OGG (magic-checked, size-capped); `/media/*.ogg`; public `audioUrl`, `lang`; tests.
+2. Worker: `voices.yaml` personas, Piper engine (lazy, voice download cached), whisper DSP, OGG encode, pipeline stage (non-fatal), persona-driven story language, fake engine for `--fake`; tests.
+3. Verify on real Piper voices here: generate whispers for en/he/es/…, check intelligibility with an ASR round-trip.
+4. Web: `audio.ts` (ambience, reverb, voice chain, mute), button, gesture unlock, wall pacing + RTL; Playwright checks via an analyser meter.
+5. Docs, commit, push.

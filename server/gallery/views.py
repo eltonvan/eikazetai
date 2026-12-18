@@ -54,6 +54,6 @@ def media(request, name: str):
     path = settings.MEDIA_DIR / name
     if not path.is_file():
         raise Http404
-    resp = FileResponse(open(path, "rb"), content_type="image/jpeg")
+    resp = FileResponse(open(path, "rb"), content_type="audio/ogg" if name.endswith(".ogg") else "image/jpeg")
     resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return resp

@@ -19,6 +19,9 @@ class Item(models.Model):
     aspect = models.FloatField(default=1)
     raw_file = models.CharField(max_length=80, null=True, blank=True)
     processed_file = models.CharField(max_length=80, null=True, blank=True)
+    audio_file = models.CharField(max_length=80, null=True, blank=True)   # whispered stream (OGG), optional
+    lang = models.CharField(max_length=12, null=True, blank=True)          # BCP-47-ish, e.g. 'he', 'en'
+    voice = models.CharField(max_length=60, null=True, blank=True)         # persona id (private)
     description = models.TextField(null=True, blank=True)  # private
     stream = models.TextField(null=True, blank=True)
     attempts = models.IntegerField(default=0)

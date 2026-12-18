@@ -22,6 +22,10 @@ def to_public(i: Item) -> dict:
         out["processedUrl"] = f"/media/{i.processed_file}"
     if done and i.stream:
         out["stream"] = i.stream
+    if done and i.audio_file:
+        out["audioUrl"] = f"/media/{i.audio_file}"
+    if done and i.lang:
+        out["lang"] = i.lang
     out["createdAt"] = int(i.created_at.timestamp() * 1000)
     out["presentCount"] = i.present_count
     return out
@@ -99,7 +103,8 @@ def heartbeat(item_id: int, token: str) -> bool:
         lease_until=timezone.now() + LEASE))
 
 
-def complete(item_id: int, token: str, *, stream: str, description: str, processed_file: str, aspect: float | None) -> Item | None:
+def complete(item_id: int, token: str, *, stream: str, description: str, processed_file: str, aspect: float | None,
+             audio_file: str | None = None, lang: str | None = None, voice: str | None = None) -> Item | None:
     """Returns the item, or None if the lease is gone (expired and re-leased, or already completed)."""
     now = timezone.now()
     item = Item.objects.filter(id=item_id, state=S.PROCESSING, lease_token=token).first()
@@ -108,6 +113,7 @@ def complete(item_id: int, token: str, *, stream: str, description: str, process
     first_visible = item.source == Item.Source.WEBCAM  # webcam items are invisible until now
     Item.objects.filter(id=item_id, lease_token=token).update(
         state=S.PROCESSED, stream=stream, description=description, processed_file=processed_file,
+        audio_file=audio_file, lang=lang, voice=voice,
         # webcam items have no raw image, so the processed image defines the aspect
         aspect=aspect if (first_visible and aspect) else item.aspect,
         processed_at=now, lease_until=None, lease_token=None, last_error=None)

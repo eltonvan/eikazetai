@@ -102,3 +102,55 @@ def test_complete_validation(client):
     assert client.post("/api/worker/complete", {**base, "stream": "x", "image": bad}, **AUTH).status_code == 400
     assert client.post("/api/worker/complete", {**base, "stream": "y" * 20001, "image": jpg()}, **AUTH).status_code == 413
     assert Item.objects.get(id=it.id).state == "processing"
+
+
+# ---- audio (Phase 9) ----
+def ogg(n=2000) -> io.BytesIO:
+    b = io.BytesIO(b"OggS" + b"\x00" * n); b.name = "w.ogg"; return b
+
+
+def test_complete_with_audio_exposes_audio_url_and_lang(client):
+    it = queued_item()
+    job = post_claim(client).json()
+    r = client.post("/api/worker/complete", {"id": it.id, "token": job["token"], "stream": "s", "description": "d", "image": jpg(),
+                                              "audio": ogg(), "lang": "he", "voice": "he-fem-1"}, **AUTH)
+    assert r.status_code == 200
+    [pub] = client.get("/api/items").json()
+    assert pub["audioUrl"].endswith(".ogg") and pub["lang"] == "he"
+    assert "voice" not in pub
+    media_resp = client.get(pub["audioUrl"])
+    assert media_resp.status_code == 200 and media_resp["Content-Type"] == "audio/ogg" and "immutable" in media_resp["Cache-Control"]
+    assert Item.objects.get(id=it.id).voice == "he-fem-1"
+
+def test_complete_without_audio_still_works_and_has_no_audio_url(client):
+    it = queued_item()
+    job = post_claim(client).json()
+    client.post("/api/worker/complete", {"id": it.id, "token": job["token"], "stream": "s", "image": jpg()}, **AUTH)
+    [pub] = client.get("/api/items").json()
+    assert "audioUrl" not in pub and "lang" not in pub
+
+def test_non_ogg_audio_rejected_and_nothing_stored(client):
+    it = queued_item()
+    job = post_claim(client).json()
+    bad = io.BytesIO(b"RIFF....WAVEfmt "); bad.name = "x.ogg"
+    before = set(media.settings.MEDIA_DIR.glob("*.ogg"))
+    r = client.post("/api/worker/complete", {"id": it.id, "token": job["token"], "stream": "s", "image": jpg(), "audio": bad}, **AUTH)
+    assert r.status_code == 400
+    assert Item.objects.get(id=it.id).state == "processing"
+    assert set(media.settings.MEDIA_DIR.glob("*.ogg")) == before
+
+def test_audio_not_public_before_processed(client):
+    name, a = media.save_image(jpg().getvalue())
+    it = services.add_raw("telegram", name, a)
+    Item.objects.filter(id=it.id).update(audio_file="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.ogg", lang="en")
+    [pub] = client.get("/api/items").json()
+    assert "audioUrl" not in pub and "lang" not in pub
+
+def test_stale_lease_does_not_leave_orphan_audio(client):
+    it = queued_item()
+    job = post_claim(client).json()
+    Item.objects.filter(id=it.id).update(lease_until=timezone.now() - timedelta(seconds=1))
+    post_claim(client)                                         # re-leased to someone else
+    before = set(media.settings.MEDIA_DIR.glob("*.ogg"))
+    r = client.post("/api/worker/complete", {"id": it.id, "token": job["token"], "stream": "s", "image": jpg(), "audio": ogg()}, **AUTH)
+    assert r.status_code == 409 and set(media.settings.MEDIA_DIR.glob("*.ogg")) == before
