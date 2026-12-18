@@ -1,0 +1,129 @@
+"""The one place item state changes happen. Bot, worker API and admin all go through here."""
+import uuid
+from datetime import timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from . import events
+from .models import Item, WorkerStatus
+
+MAX_ATTEMPTS = 3
+LEASE = timedelta(minutes=15)
+S = Item.State
+
+
+def to_public(i: Item) -> dict:
+    """Public projection: never exposes description, errors, attempts or leases."""
+    done = i.state == S.PROCESSED
+    out = {"id": i.id, "state": i.state, "source": i.source, "aspect": i.aspect}
+    if i.raw_file:
+        out["rawUrl"] = f"/media/{i.raw_file}"
+    if done and i.processed_file:
+        out["processedUrl"] = f"/media/{i.processed_file}"
+    if done and i.stream:
+        out["stream"] = i.stream
+    out["createdAt"] = int(i.created_at.timestamp() * 1000)
+    out["presentCount"] = i.present_count
+    return out
+
+
+def list_public() -> list[dict]:
+    # webcam items have no raw image: invisible until processed
+    qs = Item.objects.exclude(source=Item.Source.WEBCAM, state__in=[s for s in S.values if s != S.PROCESSED])
+    return [to_public(i) for i in qs]
+
+
+def add_raw(source: str, raw_file: str, aspect: float) -> Item:
+    item = Item.objects.create(source=source, state=S.NEW, aspect=aspect, raw_file=raw_file, created_at=timezone.now())
+    events.publish("item.new", to_public(item))
+    if source == Item.Source.TELEGRAM:  # owner photos auto-queue
+        queue(item.id)
+        item.refresh_from_db()
+    return item
+
+
+def add_webcam_job() -> Item:
+    return Item.objects.create(source=Item.Source.WEBCAM, state=S.QUEUED, created_at=timezone.now())
+
+
+def add_processed(*, source: str, processed_file: str, aspect: float, stream: str,
+                  raw_file: str | None = None, description: str | None = None) -> Item:
+    now = timezone.now()
+    item = Item.objects.create(source=source, state=S.PROCESSED, aspect=aspect, raw_file=raw_file,
+                               processed_file=processed_file, stream=stream, description=description,
+                               created_at=now, processed_at=now)
+    events.publish("item.new", to_public(item))
+    return item
+
+
+def queue(item_id: int) -> bool:
+    return bool(Item.objects.filter(id=item_id, state__in=[S.NEW, S.FAILED, S.PROCESSED]).update(
+        state=S.QUEUED, attempts=0, lease_until=None, last_error=None))
+
+
+@transaction.atomic
+def sweep_leases() -> int:
+    now = timezone.now()
+    expired = Item.objects.filter(state=S.PROCESSING, lease_until__lt=now)
+    failed = expired.filter(attempts__gte=MAX_ATTEMPTS).update(state=S.FAILED, lease_until=None, last_error="lease expired")
+    requeued = Item.objects.filter(state=S.PROCESSING, lease_until__lt=now).update(state=S.QUEUED, lease_until=None)
+    return failed + requeued
+
+
+def counts() -> dict[str, int]:
+    out = {s: 0 for s in S.values}
+    for i in Item.objects.values_list("state", flat=True):
+        out[i] += 1
+    return out
+
+
+# ---- worker protocol -------------------------------------------------------------------------
+
+def touch_worker(info: str = "") -> None:
+    WorkerStatus.objects.update_or_create(pk=1, defaults={"last_seen": timezone.now(), "last_info": info[:200]})
+
+
+@transaction.atomic
+def claim() -> Item | None:
+    """Lease the oldest queued item. Compare-and-swap on state so two workers can never get the same job."""
+    sweep_leases()
+    for cand in Item.objects.filter(state=S.QUEUED).order_by("id")[:5]:
+        token = str(uuid.uuid4())
+        n = Item.objects.filter(id=cand.id, state=S.QUEUED).update(
+            state=S.PROCESSING, attempts=cand.attempts + 1, lease_until=timezone.now() + LEASE, lease_token=token)
+        if n:
+            return Item.objects.get(id=cand.id)
+    return None
+
+
+def heartbeat(item_id: int, token: str) -> bool:
+    return bool(Item.objects.filter(id=item_id, state=S.PROCESSING, lease_token=token).update(
+        lease_until=timezone.now() + LEASE))
+
+
+def complete(item_id: int, token: str, *, stream: str, description: str, processed_file: str, aspect: float | None) -> Item | None:
+    """Returns the item, or None if the lease is gone (expired and re-leased, or already completed)."""
+    now = timezone.now()
+    item = Item.objects.filter(id=item_id, state=S.PROCESSING, lease_token=token).first()
+    if not item:
+        return None
+    first_visible = item.source == Item.Source.WEBCAM  # webcam items are invisible until now
+    Item.objects.filter(id=item_id, lease_token=token).update(
+        state=S.PROCESSED, stream=stream, description=description, processed_file=processed_file,
+        # webcam items have no raw image, so the processed image defines the aspect
+        aspect=aspect if (first_visible and aspect) else item.aspect,
+        processed_at=now, lease_until=None, lease_token=None, last_error=None)
+    item.refresh_from_db()
+    events.publish("item.new" if first_visible else "item.processed", to_public(item))
+    return item
+
+
+def fail(item_id: int, token: str, error: str) -> str | None:
+    """Back to queued, or failed after MAX_ATTEMPTS. Returns the new state, or None if the lease is gone."""
+    item = Item.objects.filter(id=item_id, state=S.PROCESSING, lease_token=token).first()
+    if not item:
+        return None
+    new = S.FAILED if item.attempts >= MAX_ATTEMPTS else S.QUEUED
+    Item.objects.filter(id=item_id).update(state=new, lease_until=None, lease_token=None, last_error=error[:2000])
+    return new
