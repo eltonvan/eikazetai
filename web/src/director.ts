@@ -6,6 +6,9 @@ import { Incinerator } from './incinerator';
 import { Socket, Tree } from './tree';
 import { clamp, rng } from './util';
 
+/** How far from the tree's axis the artist keeps while walking: trunk (0.7 m at the base) + root flare + his body. */
+export const TREE_CLEAR = 1.2;
+
 export type State = 'idle' | 'walk' | 'rise' | 'act' | 'sink';
 
 interface Job {
@@ -151,16 +154,37 @@ export class Director {
     this.state = 'walk';
   }
 
+  /**
+   * Where to walk next on the way to `to`: straight there, unless the straight line would cut through the trunk and its
+   * root flare, in which case he goes round it (the shorter way), staying on a ring just outside.
+   */
+  private steer(p: THREE.Vector3, to: THREE.Vector3): { x: number; z: number } {
+    const R = TREE_CLEAR, pr = Math.hypot(p.x, p.z), tr = Math.hypot(to.x, to.z);
+    const dx = to.x - p.x, dz = to.z - p.z, L2 = dx * dx + dz * dz;
+    const u = L2 > 1e-6 ? clamp(-(p.x * dx + p.z * dz) / L2, 0, 1) : 0;
+    const closest = Math.hypot(p.x + dx * u, p.z + dz * u);
+    const need = Math.min(R, Math.max(tr - 0.05, 0.3));          // a work spot hugging the trunk is allowed to be close
+    if (closest >= need && pr >= R * 0.9) return to;
+    const ap = Math.atan2(p.z, p.x), at = Math.atan2(to.z, to.x);
+    const da = Math.atan2(Math.sin(at - ap), Math.cos(at - ap));
+    if (pr < R * 0.9 && tr >= R * 0.9) {                          // inside the clearance (e.g. leaving a work spot): step out first
+      return { x: Math.cos(ap) * (R + 0.25), z: Math.sin(ap) * (R + 0.25) };
+    }
+    const side = da >= 0 ? 1 : -1, step = Math.min(Math.abs(da), 0.6), ring = R + 0.25;
+    return { x: Math.cos(ap + side * step) * ring, z: Math.sin(ap + side * step) * ring };
+  }
+
   private moveHoriz(dt: number, to: THREE.Vector3, maxSpeed: number): number {
     const p = this.artist.group.position;
-    const dx = to.x - p.x, dz = to.z - p.z;
-    const d = Math.hypot(dx, dz);
+    const d = Math.hypot(to.x - p.x, to.z - p.z);                 // distance to the real destination (arrival test)
     if (d < 0.05) { this.speed *= 0.8; return d; }
+    const w = this.steer(p, to);
+    const dx = w.x - p.x, dz = w.z - p.z, dw = Math.hypot(dx, dz) || 1e-6;
     // ease in/out
     const want = Math.min(maxSpeed, d * 1.6 + 0.3);
     this.speed += (want - this.speed) * clamp(dt * 4, 0, 1);
-    const step = Math.min(d, this.speed * dt);
-    p.x += (dx / d) * step; p.z += (dz / d) * step;
+    const step = Math.min(dw, this.speed * dt);
+    p.x += (dx / dw) * step; p.z += (dz / dw) * step;
     const yaw = Math.atan2(dx, dz);
     this.turn(yaw, dt, 7);
     return d;
