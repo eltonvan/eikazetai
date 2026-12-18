@@ -1,0 +1,8 @@
+# Only for a *locally managed* tunnel (credentials file). The default setup in deploy/README.md uses a token and manages
+# the hostname in the Cloudflare dashboard instead; there the service URL is http://server:8787.
+tunnel: <TUNNEL-UUID>
+credentials-file: /etc/cloudflared/<TUNNEL-UUID>.json
+ingress:
+  - hostname: elton.example.com
+    service: http://server:8787
+  - service: http_status:404

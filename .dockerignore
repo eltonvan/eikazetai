@@ -1,0 +1,15 @@
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+.git
+media
+data
+**/data
+**/dist
+web/tests/shots
+worker
+docs
+deploy/.env
+deploy/backups
+**/.env

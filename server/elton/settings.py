@@ -35,6 +35,9 @@ ADMIN_SESSION_HOURS = int(env("ADMIN_SESSION_HOURS", "12"))
 # Set to CF-Connecting-IP ONLY if the app is reachable exclusively through the tunnel (otherwise it is spoofable).
 CLIENT_IP_HEADER = env("CLIENT_IP_HEADER") or None
 ADMIN_COOKIE_SECURE = not DEBUG
+# The worker PC connects over Tailscale, never through the public tunnel. Requests that arrived via Cloudflare carry
+# Cf-* headers (Cloudflare always sets them), so /api/worker/* is hidden (404) from them even if WORKER_TOKEN leaks.
+BLOCK_WORKER_VIA_TUNNEL = env("BLOCK_WORKER_VIA_TUNNEL", "1") == "1"
 MAX_UPLOAD_BYTES = int(env("MAX_UPLOAD_MB", "15")) * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_BYTES
 
@@ -44,6 +47,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "gallery.middleware.tunnel_guard",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "gallery.middleware.SiteHeadersMiddleware",

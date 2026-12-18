@@ -153,3 +153,20 @@ Second Mint head, bark/fruit polish (PIPELINE §8), shared rotation clock.
     one-line footer ("Camera data: Fintraffic / Digitraffic, CC BY 4.0 · stories are invented fiction") would settle it and
     also be the fiction disclaimer. Awaiting Eitan's OK to add it to the page.
   - Webcam job without any allowed source now FAILS (3 attempts) instead of inventing a scene silently.
+
+- **Phase 8 built and tested on a local Docker (OrbStack, aarch64); NOT deployed to Eitan's server** (I don't have it, and
+  no Cloudflare tunnel exists yet). `deploy/`: multi-stage Dockerfile (node builds the web bundle → python:3.12-slim,
+  non-root, one uvicorn worker, `--timeout-graceful-shutdown 5`), `docker-compose.yml` (server, bot, backup, cloudflared
+  pinned to 2026.12.2 — the tag I first wrote from memory was a year old; checked on Docker Hub), `.env.example`, `README.md`.
+  - Tested locally with a placeholder `.env`: image builds; server healthy; frontend + `/api/items` served; security headers;
+    unknown Host → 400; worker API 204 direct / **404 with Cloudflare headers** (new `tunnel_guard` middleware, 4 header
+    variants tested); fake worker drained jobs through the container; admin login worked with an argon2 hash containing `$`
+    via `env_file`; read-only rootfs, uid 10001, no capabilities, only 127.0.0.1:8787 published; bot container starts and
+    reaches Telegram (dummy token → InvalidToken as expected); cloudflared image runs.
+  - **Backups**: `manage.py backup` (SQLite online-backup of the live connection + media, 0600, prunes to KEEP, no secrets) and
+    `restore` (refuses to overwrite without `--force`, rejects path-traversal entries). **Disaster test passed**: volume
+    destroyed → restored → 6 items, 6 images, 4 streams. Archives sit on the same disk: offsite copy is on Eitan.
+  - Not tested: the real cloudflared tunnel, Tailscale bind, Ubuntu host, Windows worker → server over Tailscale, ComfyUI.
+  - Local test env was torn down; Docker images/volumes I created were removed; I started OrbStack (it was stopped).
+- **Phases 0–8 are all built.** Remaining for Eitan: run the first real ComfyUI item on the 4060, approve camera sources,
+  create the Cloudflare tunnel + deploy, set the admin password hash, Telegram `runbot` against the real bot.
