@@ -1,4 +1,4 @@
-# elton — project guide for Claude Code
+# eikázetai — project guide for Claude Code
 
 Art project: a game-like 3D gallery website. A half-human/half-machine artist tends a tree whose fruit and leaves are
 small screens. Images arrive via Telegram, are hung on the tree, then (in batches, on a home GPU PC) turned into

@@ -1,6 +1,6 @@
 # Kickoff prompt for Claude Code (paste this into Claude Code in VS Code, opened on this folder)
 
-You are building "elton", an art-project website and its backend. Read `CLAUDE.md` and `docs/PIPELINE.md` fully first.
+You are building "eikázetai", an art-project website and its backend. Read `CLAUDE.md` and `docs/PIPELINE.md` fully first.
 Then explore `web/` (a working Vite + TypeScript + Three.js 3D gallery: a tree with screen-fruits, a half-human/half-machine
 artist, a wall that projects stream-of-consciousness text, an incinerator where fallen fruit is burned). Do not rewrite
 the 3D world; extend it through its existing plug-in points (`ItemSource`, `Manipulator`, `Director`, `WallText.push`).

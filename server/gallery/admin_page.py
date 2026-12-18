@@ -3,7 +3,7 @@ from django.http import HttpResponse
 
 PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>elton admin</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>eikázetai admin</title>
 <style>
 body{margin:0;background:#0b0a14;color:#cfd3e6;font:14px ui-monospace,Menlo,Consolas,monospace;padding:24px;max-width:860px}
 h1{font-weight:400;letter-spacing:.3em;font-size:14px;text-transform:uppercase}
@@ -12,7 +12,7 @@ button{cursor:pointer}button:hover{border-color:#fff}.row{display:flex;gap:10px;
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #26294a;padding:4px 8px;text-align:left;font-size:12px}
 .err{color:#ff8a8a}.ok{color:#8affb0}.dim{opacity:.6}#app{display:none}
 </style></head><body>
-<h1>elton · admin</h1>
+<h1>eikázetai · admin</h1>
 <form id="login" class="row"><input id="pw" type="password" autocomplete="current-password" placeholder="password" required maxlength="256">
 <button>log in</button><span id="lmsg" class="err"></span></form>
 <div id="app">

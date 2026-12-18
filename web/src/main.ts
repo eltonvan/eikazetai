@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Artist } from './artist';
 import { Sound } from './audio';
 import { AboutPanel, ItemPanel, NowShowing } from './panel';
+import { IdleWhispers } from './whispers';
 import { CameraRig } from './cameraRig';
 import { Director } from './director';
 import { ScreenManager } from './screens';
@@ -155,20 +156,16 @@ for (const [id, bus] of [['mix-bed', 'bed'], ['mix-voice', 'voice']] as const) {
   el.value = String(sound.mix[bus]);
   el.addEventListener('input', () => { sound.unlock(); sound.setMix(bus, parseFloat(el.value)); });
 }
-const TESTS = [
-  { file: 'es-man.ogg', text: 'la ventana respira despacio y nadie sabe contar las escaleras. alguien dej\u00f3 la lluvia encendida en la cocina, y el \u00e1rbol escucha c\u00f3mo cada pantalla recuerda lo que olvidamos.' },
-  { file: 'fr-woman.ogg', text: "la rivi\u00e8re se souvient de la lumi\u00e8re orange derri\u00e8re la fen\u00eatre. quelqu'un compte les pas dans le couloir, deux fois, parce que le premier appartient \u00e0 un autre." },
-  { file: 'fr-child.ogg', text: "est-ce que les arbres r\u00eavent des images que nous leur donnons? moi je crois que oui, et que le matin ils les oublient doucement, comme les nuages." },
-];
+const idle = new IdleWhispers(sound, wall, '', parseInt(params.get('whisperms') ?? '30000', 10) || 30000);
+sound.onUnlock = () => idle.start();
 let testNo = 0;
 const mixNote = document.getElementById('mix-note')!;
 document.getElementById('mix-test')!.addEventListener('click', async () => {
   sound.unlock(); if (sound.muted) sound.setMuted(false);
   for (let i = 0; i < 20 && !sound.running; i++) await new Promise((r) => setTimeout(r, 100));
-  const t = TESTS[testNo++ % TESTS.length];
-  const secs = await sound.speak(new URL('whispers/' + t.file, location.href).href);
-  mixNote.textContent = secs ? `playing ${t.file.replace('.ogg', '')} (${secs.toFixed(0)} s)` : 'could not play: is the sound blocked by the browser, or the volume at 0?';
-  if (secs) wall.push(t.text, { seconds: secs });
+  const ok = await idle.tick(true);
+  mixNote.textContent = ok ? `playing ${idle.last!.file.replace('.ogg', '')} \u00b7 a new voice every 30 s` : 'could not play: is the sound blocked by the browser, or the volume at 0?';
+  testNo++;
 });
 const mixer = document.getElementById('mixer')!, mixerBtn = document.getElementById('mixer-btn')!;
 mixerBtn.addEventListener('click', () => { const o = mixer.classList.toggle('open'); mixerBtn.setAttribute('aria-expanded', String(o)); mixerBtn.blur(); });
@@ -203,7 +200,7 @@ addEventListener('keydown', (e) => {
   const h = (rig.mode === 'first' ? pick(innerWidth / 2, innerHeight / 2) : null) ?? director.lastPresented;
   if (h && !h.disposed) panel.open(h.item);
 });
-(window as any).__panel = { panel, pick, nowShowing };
+(window as any).__panel = { panel, pick, nowShowing, idle };
 
 // Enter gate (the click is also the user gesture that lets audio start)
 const gate = document.getElementById('gate')!;

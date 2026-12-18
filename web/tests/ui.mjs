@@ -12,11 +12,11 @@ for (const [w, h] of [[1280, 720], [390, 800]]) {
   await p.goto(FILE + '?demo&freeze&skipgate&capture'); await p.waitForFunction(() => window.__tree, null, { timeout: 30000 });
   await p.evaluate(() => { localStorage.setItem('elton.notice.v1', '1'); document.getElementById('cookie')?.remove(); });
   const bar = await p.locator('#bar').boundingBox();
-  check(`${w}: top bar spans the width, says Elton's world`, bar.width === w && bar.height < 70 && /elton.s world/i.test(await p.textContent('#bar h1')));
+  check(`${w}: top bar spans the width, says eikázetai`, bar.width === w && Math.abs(bar.height - 156) < 1 && /eik[aá]zetai/i.test(await p.textContent('#bar h1')));
   const bg = await p.$eval('#bar', (e) => getComputedStyle(e).backgroundColor);
   check(`${w}: bar background is half transparent`, /rgba\(.*0\.\d+\)/.test(bg), bg);
   const bb = await Promise.all(['#bar h1', '#mixer-btn', '#mute', '#about-btn'].map((s) => p.locator(s).boundingBox()));
-  check(`${w}: title, slider, mute, about all fit inside the bar`, bb.every((x) => x && x.x >= 0 && x.x + x.width <= w + 0.5 && x.y >= 0 && x.y + x.height <= 53), JSON.stringify(bb.map((x) => [Math.round(x.x), Math.round(x.width)])));
+  check(`${w}: title, slider, mute, about all fit inside the bar`, bb.every((x) => x && x.x >= 0 && x.x + x.width <= w + 0.5 && x.y >= 0 && x.y + x.height <= 157), JSON.stringify(bb.map((x) => [Math.round(x.x), Math.round(x.width)])));
   // mixer: master + background + voices
   await p.click('#mixer-btn');
   check(`${w}: mixer opens with three sliders`, (await p.isVisible('#mixer')) && (await p.locator('#mixer input').count()) === 3);
@@ -52,7 +52,7 @@ for (const [w, h] of [[1280, 720], [390, 800]]) {
   await p.mouse.click(w / 2, h - 5); check(`${w}: clicking elsewhere closes the mixer`, !(await p.isVisible('#mixer')));
   // about
   await p.click('#about-btn');
-  check(`${w}: about opens with the project text`, (await p.isVisible('#about')) && /art project/.test(await p.textContent('#about')) && /invented/.test(await p.textContent('#about')));
+  check(`${w}: about opens with the project text`, (await p.isVisible('#about')) && /We never see the world; we guess it/.test(await p.textContent('#about')) && /anything but the fruit/.test(await p.textContent('#about')));
   await p.evaluate(() => window.__tree.render()); await p.screenshot({ path: path.join(SHOTS, `about_${w}.png`) });
   await p.keyboard.press('Escape'); check(`${w}: Esc closes about`, !(await p.isVisible('#about')));
   // click a screen

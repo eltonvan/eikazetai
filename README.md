@@ -1,8 +1,7 @@
-# Elton
+# eikázetai
 
-*(working title)*
 
-Elton is an art project: a small, game-like world you can walk through in your browser.
+eikázetai is an art project: a small, game-like world you can walk through in your browser.
 
 ## What it is
 

@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<title>The Tree</title>
+<title>eik&aacute;zetai</title>
 <style>
+  :root { --bar: 156px; }
   html, body { margin: 0; height: 100%; background: #0b0a14; overflow: hidden; font-family: ui-monospace, Menlo, Consolas, monospace; color: #cfd3e6; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   #gate { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(circle at 50% 60%, #2a1f3d, #0b0a14 70%); cursor: pointer; z-index: 10; transition: opacity 1.2s; }
@@ -16,28 +17,28 @@
   #cookie { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; max-width: min(92vw, 640px); box-sizing: border-box; display: none; align-items: center; gap: 14px; font-size: 11px; line-height: 1.45; letter-spacing: .04em; color: #e6e8f5; background: rgba(10,10,20,.82); border: 1px solid rgba(255,255,255,.2); padding: 10px 14px; z-index: 20; backdrop-filter: blur(6px); }
   #cookie button { background: transparent; color: inherit; border: 1px solid rgba(255,255,255,.45); padding: 6px 12px; font: inherit; cursor: pointer; flex: none; }
   #cookie button:hover { border-color: #fff; }
-  #bar { position: fixed; left: 0; right: 0; top: 0; height: 52px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: rgba(10,10,20,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid rgba(255,255,255,.12); z-index: 6; }
-  #bar h1 { margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: clip; font: 900 27px/1 "Courier New", Courier, monospace; letter-spacing: .16em; -webkit-text-stroke: 1.2px #ff4b33; text-transform: uppercase; color: #ff4b33;
+  #bar { position: fixed; left: 0; right: 0; top: 0; height: var(--bar); box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 22px; background: rgba(10,10,20,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid rgba(255,255,255,.12); z-index: 6; }
+  #bar h1 { margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: clip; font: 900 64px/1 "Courier New", Courier, monospace; letter-spacing: .16em; -webkit-text-stroke: 2.4px #ff4b33; text-transform: uppercase; color: #ff4b33;
     /* scan-line lettering: the letters are cut into rounded horizontal strokes */
-    -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 2.4px, transparent 2.4px 4px); mask-image: repeating-linear-gradient(to bottom, #000 0 2.4px, transparent 2.4px 4px); text-shadow: 0 0 12px rgba(255,90,67,.5); }
+    -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 5px, transparent 5px 8.5px); mask-image: repeating-linear-gradient(to bottom, #000 0 5px, transparent 5px 8.5px); text-shadow: 0 0 12px rgba(255,90,67,.5); }
   #bar .ctl { display: flex; align-items: center; gap: 8px; }
-  #bar button { position: static; background: rgba(10,10,20,.55); color: #cfd3e6; border: 1px solid rgba(255,255,255,.25); padding: 7px 11px; font: inherit; font-size: 11px; letter-spacing: .1em; cursor: pointer; }
+  #bar button { position: static; background: rgba(10,10,20,.55); color: #cfd3e6; border: 1px solid rgba(255,255,255,.25); padding: 12px 16px; font: inherit; font-size: 13px; letter-spacing: .1em; cursor: pointer; }
   #bar button:hover { border-color: #fff; }
-  #mixer { position: fixed; right: 14px; top: 58px; z-index: 7; display: none; flex-direction: column; gap: 10px; padding: 12px 14px; background: rgba(10,10,20,.82); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.2); font-size: 11px; letter-spacing: .08em; }
+  #mixer { position: fixed; right: 14px; top: calc(var(--bar) + 8px); z-index: 7; display: none; flex-direction: column; gap: 10px; padding: 12px 14px; background: rgba(10,10,20,.82); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.2); font-size: 11px; letter-spacing: .08em; }
   #mixer.open { display: flex; }
   #mixer label { display: grid; grid-template-columns: 78px 130px; align-items: center; gap: 10px; }
   #mixer input { width: 130px; accent-color: #ff5a43; cursor: pointer; }
   #mixer button { background: transparent; color: #cfd3e6; border: 1px solid rgba(255,255,255,.3); padding: 7px 10px; font: inherit; font-size: 11px; cursor: pointer; }
   #mixer button:hover { border-color: #ff5a43; }
   #mix-note { font-size: 10px; opacity: .55; max-width: 220px; line-height: 1.4; }
-  #now { position: fixed; left: 14px; top: 64px; width: 190px; z-index: 4; display: none; background: rgba(10,10,20,.6); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.2); cursor: pointer; font-size: 10px; line-height: 1.45; }
+  #now { position: fixed; left: 14px; top: calc(var(--bar) + 12px); width: 190px; z-index: 4; display: none; background: rgba(10,10,20,.6); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.2); cursor: pointer; font-size: 10px; line-height: 1.45; }
   #now.on { display: block; }
   #now:hover { border-color: #fff; }
   #now img { display: block; width: 100%; max-height: 150px; object-fit: contain; background: #000; }
   #now div { padding: 6px 8px 8px; }
   #now b { display: block; color: #ff5a43; letter-spacing: .15em; font-weight: 400; margin-bottom: 2px; }
   #now span { opacity: .75; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .modal { position: fixed; inset: 0; z-index: 15; display: none; align-items: center; justify-content: center; background: rgba(5,5,12,.72); backdrop-filter: blur(4px); padding: 64px 14px 14px; box-sizing: border-box; }
+  .modal { position: fixed; inset: 0; z-index: 15; display: none; align-items: center; justify-content: center; background: rgba(5,5,12,.72); backdrop-filter: blur(4px); padding: calc(var(--bar) + 12px) 14px 14px; box-sizing: border-box; }
   .modal.open { display: flex; }
   .card { position: relative; max-width: min(980px, 96vw); max-height: 100%; overflow: auto; background: rgba(16,15,28,.96); border: 1px solid rgba(255,255,255,.2); padding: 22px 24px; line-height: 1.6; font-size: 13px; }
   .card h2 { margin: 0 0 12px; font-weight: 400; letter-spacing: .3em; font-size: 13px; text-transform: uppercase; color: #ff5a43; }
@@ -52,7 +53,7 @@
   #panel .txt { flex: 1; min-width: 0; max-height: 72vh; overflow: auto; }
   #panel .stream { white-space: pre-wrap; opacity: .92; }
   #panel .meta { opacity: .5; font-size: 11px; margin-bottom: 10px; }
-  @media (max-width: 700px) { #panel .card { flex-direction: column; } #panel .pic { max-width: 100%; } #bar { gap: 8px; padding: 0 10px; } #bar h1 { font-size: 15px; letter-spacing: .03em; -webkit-text-stroke-width: .6px; } #now { width: 112px; top: 58px; } #now span { display: none; } #bar button { padding: 6px 8px; font-size: 10px; letter-spacing: .04em; } #bar .ctl { gap: 6px; } }
+  @media (max-width: 700px) { #panel .card { flex-direction: column; } #panel .pic { max-width: 100%; } #bar { flex-direction: column; align-items: flex-start; justify-content: center; gap: 16px; padding: 0 14px; } #bar h1 { flex: none; } #bar h1 { font-size: 30px; letter-spacing: .04em; -webkit-text-stroke-width: 1.2px; -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 3px, transparent 3px 5.5px); mask-image: repeating-linear-gradient(to bottom, #000 0 3px, transparent 3px 5.5px); } #now { width: 112px; top: calc(var(--bar) + 8px); } #now span { display: none; } #bar button { padding: 8px 9px; font-size: 11px; letter-spacing: .04em; } #bar .ctl { gap: 6px; } }
   #help { position: fixed; right: 14px; bottom: 52px; font-size: 10px; opacity: .45; text-align: right; pointer-events: none; }
 </style>
 </head>
@@ -60,7 +61,7 @@
 <div id="gate"><h1>enter</h1><p>click to begin</p></div>
 <div id="hud"></div>
 <div id="help"></div>
-<header id="bar"><h1>Elton&rsquo;s world</h1>
+<header id="bar"><h1>eik&aacute;zetai</h1>
   <div class="ctl"><button id="mixer-btn" aria-expanded="false">mixer</button><button id="mute" aria-pressed="false" aria-label="mute sound">sound on</button><button id="about-btn">about</button></div></header>
 <div id="mixer" role="group" aria-label="sound mixer"><label>master<input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></label>
 <label>background<input id="mix-bed" type="range" min="0" max="1" step="0.01" value="0.8"></label>
@@ -69,10 +70,10 @@
 <div id="now" role="button" tabindex="0" aria-label="last story: open picture"><img id="now-img" alt=""><div><b id="now-id"></b><span id="now-text"></span></div></div>
 <div id="about" class="modal" role="dialog" aria-label="about"><div class="card"><button class="x" aria-label="close">&times;</button>
 <h2>About</h2>
-<p>Elton&rsquo;s world is an art project: a small gallery in which a half-human, half-machine artist tends a tree. Its fruit and leaves are screens.</p>
-<p>Pictures arrive from outside &mdash; sent by the owner through a messaging bot, or imagined from the view of a public traffic camera &mdash; and are hung on the tree. Later, on a home computer, local AI models look at each picture and write an endless stream of consciousness about it, then an old image model &ldquo;hallucinates&rdquo; the picture from that text. When the artist touches a screen, the image melts into its hallucination and the stream is projected as light on the wall, whispered by invented voices over the hum of a street or a subway.</p>
-<p>Everything the machine says is invented. The names, memories and people in the streams are fiction; nothing is a record of a real person. Camera frames are never stored or shown &mdash; only the invented text and image that came out of them are kept.</p>
-<p style="opacity:.55;font-size:11px">Test whispers: Spanish voice DaveFX (CC0), French voice Siwis (University of Edinburgh, CC BY 4.0), shifted and whispered by our own processing.</p>
+<p>We never see the world; we guess it. Light arrives, the brain fills in the gaps, and memory retells the story a little differently each time.</p>
+<p>Here we hang the fruit of our perception, and let imagination do the ripening. What is seen becomes a thought, the thought becomes a story, and the story becomes something that was never there. Each fruit is partly what happened and partly what we needed it to be. Some are held, some are forgotten, and some fall.</p>
+<p>eik&aacute;zetai does not ask which version is true. It asks whether we ever had access to anything but the fruit.</p>
+<p style="opacity:.55;font-size:11px">Whispering voices: DaveFX (es, CC0), Thorsten (de, CC0), Paola (it, CC0), Siwis (fr, University of Edinburgh, CC BY 4.0), Alba (en, CC BY 4.0), Northern English Male (en, CC BY-SA 4.0); shifted and whispered by our own processing.</p>
 <p style="opacity:.55;font-size:11px">Click a screen, or press I, to see it larger. Click and drag to look around, or press F for first person.</p></div></div>
 <div id="panel" class="modal" role="dialog" aria-label="picture"><div class="card"><button class="x" aria-label="close">&times;</button>
 <div class="pic"><img id="panel-img" alt=""><div class="tabs"><button data-k="raw">original</button><button data-k="processed">hallucinated</button><button class="listen" id="panel-listen">&#9654; listen</button></div></div>

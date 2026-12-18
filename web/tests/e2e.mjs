@@ -131,7 +131,16 @@ const tw = await page.evaluate(async () => {
   for (let i = 0; i < 60 && T.sound.stats.voices === before; i++) await new Promise((r) => setTimeout(r, 100));
   return { played: T.sound.stats.voices - before, note: document.getElementById('mix-note').textContent, busy: T.wall.busy };
 });
-check('"play a test whisper" plays a real stored whisper from the server and types it on the wall', tw.played === 1 && /playing es-man/.test(tw.note) && tw.busy, JSON.stringify(tw));
+check('"play a test whisper" plays a real stored whisper from the server and types it on the wall', tw.played === 1 && /playing /.test(tw.note) && tw.busy, JSON.stringify(tw));
+const idle = await page.evaluate(async () => {
+  const I = window.__panel.idle; const langs = [];
+  for (let k = 0; k < 4; k++) { if (await I.tick(true)) langs.push(I.last.lang + ':' + I.last.file); await new Promise((r) => setTimeout(r, 400)); }
+  return { langs, timer: I.periodMs };
+});
+check('ambient whispers: four ticks play four whispers, never the same language twice in a row', idle.langs.length === 4 && idle.langs.every((x, i) => i === 0 || x.split(':')[0] !== idle.langs[i - 1].split(':')[0]), JSON.stringify(idle));
+check('ambient whispers: period is 30 s by default', idle.timer === 30000);
+const gated = await page.evaluate(async () => { const I = window.__panel.idle, T = window.__tree; const n = I.played; const ok = await I.tick(false); return { ok, played: I.played - n, speaking: T.sound.speaking }; });
+check('a whisper still playing is not interrupted by the next ambient tick', gated.speaking && !gated.ok && gated.played === 0, JSON.stringify(gated));
 await page.evaluate(() => { window.__tree.camera.position.set(0, 3, 9); window.__tree.camera.lookAt(0, 3.5, 0); });
 await snap(page, 'B_tree_with_new_item.png');
 

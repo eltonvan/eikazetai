@@ -41,6 +41,27 @@ personas:
     piper: de_DE-thorsten-medium
     licence: CC0
     enabled: true
+  - id: english-woman
+    kind: fem
+    language: English
+    lang: en
+    piper: en_GB-alba-medium
+    licence: CC BY 4.0
+    enabled: true
+  - id: english-child
+    kind: child
+    language: English
+    lang: en
+    piper: en_GB-alba-medium
+    licence: CC BY 4.0
+    enabled: true
+  - id: italian-woman
+    kind: fem
+    language: Italian
+    lang: it
+    piper: it_IT-paola-medium
+    licence: CC0
+    enabled: true
   - id: hebrew-woman
     kind: fem
     language: Hebrew

@@ -59,8 +59,10 @@ export class Sound {
   private busGain: Record<Bus, GainNode> = {} as Record<Bus, GainNode>;
   mix: Record<Bus, number> = { bed: 0.8, voice: 0.8 };       // mixer sliders: background hum / whispers (0.8 = the tuned level)
   private voiceNode: GainNode | null = null;
+  private voiceEnd = 0;
   private trainTimer = 0;
   onChange: (muted: boolean) => void = () => {};
+  onUnlock: () => void = () => {};
   /** Set by the debug hook / tests: counts of what happened. */
   stats = { voices: 0, trains: 0 };
 
@@ -83,7 +85,7 @@ export class Sound {
 
   /** Call from a user gesture. Safe to call repeatedly. */
   unlock() {
-    if (!this.ctx) this.build();
+    if (!this.ctx) { this.build(); this.onUnlock(); }
     void this.ctx!.resume();
   }
 
@@ -182,6 +184,9 @@ export class Sound {
     if (this.ctx) this.busGain[bus].gain.setTargetAtTime(this.busLevel(bus), this.ctx.currentTime, 0.05);
   }
 
+  /** A whisper is playing right now. */
+  get speaking() { return !!this.ctx && this.ctx.currentTime < this.voiceEnd; }
+
   /** Whether a story should be fetched and played at all right now. */
   get canSpeak() { return this.running && !this.muted; }
 
@@ -204,6 +209,7 @@ export class Sound {
       out.connect(ghostDelay); ghostDelay.connect(ghostLp); ghostLp.connect(gg); this.tap(gg, 'voice');
       this.voiceNode = out;
       src.start();
+      this.voiceEnd = ctx.currentTime + buf.duration;
       this.stats.voices++;
       return buf.duration;
     } catch (e) {
