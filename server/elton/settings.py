@@ -27,6 +27,7 @@ WEB_DIST = env("WEB_DIST") or None
 WORKER_TOKEN = env("WORKER_TOKEN") or None
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN") or None
 TELEGRAM_OWNER_ID = int(env("TELEGRAM_OWNER_ID") or 0) or None
+WEBCAM_AUTO_MINUTES = int(env("WEBCAM_AUTO_MINUTES", "20") or 0)   # when the worker is idle: one webcam story per N minutes (0 = off)
 GUEST_REVIEW = env("TELEGRAM_GUEST_REVIEW", "1") == "1"          # guests' photos wait for the owner's /show
 GUEST_DAILY_LIMIT = int(env("TELEGRAM_GUEST_DAILY_LIMIT", "10") or 10)
 TELEGRAM_API_BASE = env("TELEGRAM_API_BASE") or None   # tests only: fake Bot API

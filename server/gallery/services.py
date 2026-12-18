@@ -2,6 +2,7 @@
 import uuid
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -87,10 +88,22 @@ def touch_worker(info: str = "") -> None:
     WorkerStatus.objects.update_or_create(pk=1, defaults={"last_seen": timezone.now(), "last_info": info[:200]})
 
 
+def _auto_webcam_job() -> None:
+    """The webcam 'feed': when the worker asks for work and nothing is queued, make a webcam job (at most one per
+    WEBCAM_AUTO_MINUTES). The worker then looks through a public camera and writes a story about it. 0 = off."""
+    minutes = settings.WEBCAM_AUTO_MINUTES
+    if minutes <= 0 or Item.objects.filter(state=S.QUEUED).exists():
+        return
+    since = timezone.now() - timedelta(minutes=minutes)
+    if not Item.objects.filter(source=Item.Source.WEBCAM, created_at__gte=since).exists():
+        add_webcam_job()
+
+
 @transaction.atomic
 def claim() -> Item | None:
     """Lease the oldest queued item. Compare-and-swap on state so two workers can never get the same job."""
     sweep_leases()
+    _auto_webcam_job()
     for cand in Item.objects.filter(state=S.QUEUED).order_by("id")[:5]:
         token = str(uuid.uuid4())
         n = Item.objects.filter(id=cand.id, state=S.QUEUED).update(

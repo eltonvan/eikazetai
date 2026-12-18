@@ -1,6 +1,35 @@
 import type { Item } from './source';
 import type { Sound } from './audio';
 
+/** Demo items have no URL: copy what the texture currently shows. */
+export function textureDataUrl(it: Item): string {
+  const src = it.texture.image as CanvasImageSource & { width: number; height: number };
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  c.getContext('2d')!.drawImage(src, 0, 0);
+  return c.toDataURL('image/jpeg', 0.9);
+}
+
+/** Always-visible small preview of the story being told now (or last told). Click / Enter opens the full panel. */
+export class NowShowing {
+  private root = document.getElementById('now')!;
+  private img = document.getElementById('now-img') as HTMLImageElement;
+  private id = document.getElementById('now-id')!;
+  private text = document.getElementById('now-text')!;
+  current: Item | null = null;
+  constructor(private panel: ItemPanel) {
+    const open = () => { if (this.current) panel.open(this.current); };
+    this.root.addEventListener('click', open);
+    this.root.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  }
+  show(item: Item) {
+    this.current = item;
+    this.img.src = item.processedUrl ?? item.rawUrl ?? textureDataUrl(item);
+    this.id.textContent = `#${item.id} \u00b7 telling now`;
+    this.text.textContent = item.stream ?? '';
+    this.root.classList.add('on');
+  }
+}
+
 /** The detail panel: click a screen on the tree to see its picture(s) and its stream in a separate panel. */
 export class ItemPanel {
   private root = document.getElementById('panel')!;
@@ -51,13 +80,7 @@ export class ItemPanel {
     this.img.src = (k === 'raw' ? it.rawUrl : it.processedUrl) ?? it.rawUrl ?? it.processedUrl ?? this.fromTexture(it);
   }
 
-  /** Demo items have no URL: copy what the texture currently shows. */
-  private fromTexture(it: Item): string {
-    const src = it.texture.image as CanvasImageSource & { width: number; height: number };
-    const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
-    c.getContext('2d')!.drawImage(src, 0, 0);
-    return c.toDataURL('image/jpeg', 0.9);
-  }
+  private fromTexture(it: Item): string { return textureDataUrl(it); }
 
   close() { this.root.classList.remove('open'); this.sound.stopVoice(); this.item = null; }
 }

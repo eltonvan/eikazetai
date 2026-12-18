@@ -1,3 +1,4 @@
+import json
 import io
 from datetime import timedelta
 
@@ -154,3 +155,16 @@ def test_stale_lease_does_not_leave_orphan_audio(client):
     before = set(media.settings.MEDIA_DIR.glob("*.ogg"))
     r = client.post("/api/worker/complete", {"id": it.id, "token": job["token"], "stream": "s", "image": jpg(), "audio": ogg()}, **AUTH)
     assert r.status_code == 409 and set(media.settings.MEDIA_DIR.glob("*.ogg")) == before
+
+
+def test_idle_worker_gets_an_automatic_webcam_job_at_most_once_per_interval(client, settings):
+    settings.WEBCAM_AUTO_MINUTES = 20
+    r = client.post("/api/worker/claim", **AUTH)
+    assert r.status_code == 200 and r.json()["kind"] == "webcam"
+    from gallery.models import Item
+    assert Item.objects.filter(source="webcam").count() == 1
+    client.post("/api/worker/fail", data=json.dumps({"id": r.json()["id"], "token": r.json()["token"], "error": "x"}), content_type="application/json", **AUTH)
+    Item.objects.update(state="processed")
+    assert client.post("/api/worker/claim", **AUTH).status_code == 204          # too soon for another one
+    Item.objects.update(created_at=timezone.now() - timedelta(minutes=21))
+    assert client.post("/api/worker/claim", **AUTH).status_code == 200          # interval passed

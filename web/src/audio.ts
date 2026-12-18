@@ -6,6 +6,8 @@
  */
 export const MUTE_KEY = 'elton.muted.v1';
 export const VOLUME_KEY = 'elton.volume.v1';
+export const MIX_KEY = 'elton.mix.v1';
+export type Bus = 'bed' | 'voice';
 
 const MASTER = 0.9;
 const BED_LEVEL = 0.13;          // overall level of the street/subway bed
@@ -54,6 +56,8 @@ export class Sound {
   private send!: GainNode;           // into reverb
   private analyser!: AnalyserNode;
   private meterBuf!: Float32Array<ArrayBuffer>;
+  private busGain: Record<Bus, GainNode> = {} as Record<Bus, GainNode>;
+  mix: Record<Bus, number> = { bed: 0.8, voice: 0.8 };       // mixer sliders: background hum / whispers (0.8 = the tuned level)
   private voiceNode: GainNode | null = null;
   private trainTimer = 0;
   onChange: (muted: boolean) => void = () => {};
@@ -64,8 +68,14 @@ export class Sound {
     let m = false;
     try { m = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* private mode */ }
     this.muted = m;
-    try { const v = parseFloat(localStorage.getItem(VOLUME_KEY) ?? ''); if (v >= 0 && v <= 1) this.volume = v; } catch { /* ignore */ }
+    try {
+      const v = parseFloat(localStorage.getItem(VOLUME_KEY) ?? ''); if (v >= 0 && v <= 1) this.volume = v;
+      const m = JSON.parse(localStorage.getItem(MIX_KEY) ?? 'null');
+      for (const k of ['bed', 'voice'] as Bus[]) if (m && typeof m[k] === 'number' && m[k] >= 0 && m[k] <= 1) this.mix[k] = m[k];
+    } catch { /* ignore */ }
   }
+
+  private busLevel(b: Bus) { return this.mix[b] * this.mix[b] / 0.64; }
 
   private gain() { return this.muted ? 0 : MASTER * this.volume * this.volume / 0.64; }   // slider 0.8 = the tuned MASTER level
 
@@ -89,6 +99,9 @@ export class Sound {
 
     this.bus = ctx.createGain(); this.bus.connect(this.master);
     this.send = ctx.createGain(); this.send.gain.value = REVERB_WET;
+    for (const b of ['bed', 'voice'] as Bus[]) {                  // the two mixer channels, each dry + into the reverb
+      const g = ctx.createGain(); g.gain.value = this.busLevel(b); g.connect(this.bus); g.connect(this.send); this.busGain[b] = g;
+    }
     if (!this.low) {                                         // low-power: no convolver (it is the expensive node)
       const conv = ctx.createConvolver(); conv.buffer = reverbImpulse(ctx, REVERB_S);
       this.send.connect(conv); conv.connect(this.master);
@@ -102,7 +115,7 @@ export class Sound {
     });
   }
 
-  private tap(node: AudioNode) { node.connect(this.bus); node.connect(this.send); }
+  private tap(node: AudioNode, bus: Bus) { node.connect(this.busGain[bus]); }
 
   private loop(kind: 'white' | 'pink' | 'brown', seconds: number): AudioBufferSourceNode {
     const s = this.ctx!.createBufferSource();
@@ -112,7 +125,7 @@ export class Sound {
 
   private buildBed() {
     const ctx = this.ctx!;
-    const bed = ctx.createGain(); bed.gain.value = BED_LEVEL; this.tap(bed);
+    const bed = ctx.createGain(); bed.gain.value = BED_LEVEL; this.tap(bed, 'bed');
     // low rumble, slowly breathing
     const rumble = this.loop('brown', 6), rl = ctx.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 140;
     const rg = ctx.createGain(); rg.gain.value = RUMBLE;
@@ -145,7 +158,7 @@ export class Sound {
     f.type = 'bandpass'; f.Q.value = 1.2;
     f.frequency.setValueAtTime(90, t); f.frequency.exponentialRampToValueAtTime(520, t + seconds * 0.55); f.frequency.exponentialRampToValueAtTime(140, t + seconds);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(TRAIN_LEVEL, t + seconds * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-    src.connect(f); f.connect(g); const out = ctx.createGain(); out.gain.value = BED_LEVEL; g.connect(out); this.tap(out);
+    src.connect(f); f.connect(g); const out = ctx.createGain(); out.gain.value = BED_LEVEL; g.connect(out); this.tap(out, 'bed');
     src.stop(t + seconds + 0.1);
     this.stats.trains++;
   }
@@ -163,6 +176,12 @@ export class Sound {
     if (this.ctx) this.master.gain.setTargetAtTime(this.gain(), this.ctx.currentTime, 0.05);
   }
 
+  setMix(bus: Bus, v: number) {
+    this.mix[bus] = Math.min(1, Math.max(0, v));
+    try { localStorage.setItem(MIX_KEY, JSON.stringify(this.mix)); } catch { /* ignore */ }
+    if (this.ctx) this.busGain[bus].gain.setTargetAtTime(this.busLevel(bus), this.ctx.currentTime, 0.05);
+  }
+
   /** Whether a story should be fetched and played at all right now. */
   get canSpeak() { return this.running && !this.muted; }
 
@@ -178,11 +197,11 @@ export class Sound {
       const src = ctx.createBufferSource(); src.buffer = buf;
       const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 180;
       const out = ctx.createGain(); out.gain.value = VOICE_GAIN;
-      src.connect(hp); hp.connect(out); this.tap(out);
+      src.connect(hp); hp.connect(out); this.tap(out, 'voice');
       const ghostDelay = ctx.createDelay(1); ghostDelay.delayTime.value = GHOST_DELAY_S;
       const ghostLp = ctx.createBiquadFilter(); ghostLp.type = 'lowpass'; ghostLp.frequency.value = 2400;
       const gg = ctx.createGain(); gg.gain.value = GHOST_GAIN;
-      out.connect(ghostDelay); ghostDelay.connect(ghostLp); ghostLp.connect(gg); this.tap(gg);
+      out.connect(ghostDelay); ghostDelay.connect(ghostLp); ghostLp.connect(gg); this.tap(gg, 'voice');
       this.voiceNode = out;
       src.start();
       this.stats.voices++;

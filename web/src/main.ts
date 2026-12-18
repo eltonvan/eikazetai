@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Artist } from './artist';
 import { Sound } from './audio';
-import { AboutPanel, ItemPanel } from './panel';
+import { AboutPanel, ItemPanel, NowShowing } from './panel';
 import { CameraRig } from './cameraRig';
 import { Director } from './director';
 import { ScreenManager } from './screens';
@@ -63,6 +63,7 @@ let speaking = 0;                                       // stories whose audio i
 director.presentReady = () => !wall.busy && speaking === 0;
 director.onPresent = (it) => {
   if (!it.stream) return;
+  nowShowing.show(it);
   const rtl = it.lang === 'he' || it.lang === 'ar';
   if (!it.audioUrl || !sound.canSpeak) { wall.push(it.stream, { rtl }); return; }
   speaking++;
@@ -149,8 +150,17 @@ addEventListener('resize', () => {
 const vol = document.getElementById('vol') as HTMLInputElement;
 vol.value = String(sound.volume);
 vol.addEventListener('input', () => { sound.unlock(); sound.setVolume(parseFloat(vol.value)); if (sound.muted && sound.volume > 0) sound.setMuted(false); });
+for (const [id, bus] of [['mix-bed', 'bed'], ['mix-voice', 'voice']] as const) {
+  const el = document.getElementById(id) as HTMLInputElement;
+  el.value = String(sound.mix[bus]);
+  el.addEventListener('input', () => { sound.unlock(); sound.setMix(bus, parseFloat(el.value)); });
+}
+const mixer = document.getElementById('mixer')!, mixerBtn = document.getElementById('mixer-btn')!;
+mixerBtn.addEventListener('click', () => { const o = mixer.classList.toggle('open'); mixerBtn.setAttribute('aria-expanded', String(o)); mixerBtn.blur(); });
+addEventListener('pointerdown', (e) => { if (mixer.classList.contains('open') && !mixer.contains(e.target as Node) && e.target !== mixerBtn) { mixer.classList.remove('open'); mixerBtn.setAttribute('aria-expanded', 'false'); } });
 new AboutPanel();
 const panel = new ItemPanel(sound);
+const nowShowing = new NowShowing(panel);
 panel.onOpen = () => { if (document.pointerLockElement) document.exitPointerLock(); };
 const ray = new THREE.Raycaster();
 function pick(cx: number, cy: number) {
@@ -178,7 +188,7 @@ addEventListener('keydown', (e) => {
   const h = (rig.mode === 'first' ? pick(innerWidth / 2, innerHeight / 2) : null) ?? director.lastPresented;
   if (h && !h.disposed) panel.open(h.item);
 });
-(window as any).__panel = { panel, pick };
+(window as any).__panel = { panel, pick, nowShowing };
 
 // Enter gate (the click is also the user gesture that lets audio start)
 const gate = document.getElementById('gate')!;
