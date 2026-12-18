@@ -118,6 +118,13 @@ class FakeCamera(_Base):
                 {"properties": {"name": "good", "collectionStatus": "GATHERING", "presets": [pre("G0001")]}},
                 {"properties": {"name": "off", "collectionStatus": "REMOVED_TEMPORARILY", "presets": [pre("X0001")]}},
                 {"properties": {"name": "unlisted", "collectionStatus": "GATHERING", "presets": [{"id": "U0001", "inCollection": False}]}}]})
+        if path.startswith("/data/d") and path.endswith(".json"):
+            u = lambda n, ok="true": {"cctv": {"inService": ok, "location": {"route": "I-5", "locationName": n},
+                                              "imageData": {"static": {"currentImageURL": f"{self.url}/img/{n}.jpg"}}}}
+            evil = {"cctv": {"inService": "true", "location": {"locationName": "evil"}, "imageData": {"static": {"currentImageURL": "http://169.254.169.254/x.jpg"}}}}
+            return h._send({"data": [u("G0001"), u("X0001", "false"), evil]})
+        if path.startswith("/img/"):
+            path = "/" + path.rsplit("/", 1)[-1]
         name = path.strip("/").removesuffix(".jpg")
         if name in ("G0001", "S0001", "D0001"):
             body = self.dark if name == "D0001" else self.good

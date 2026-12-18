@@ -5,6 +5,7 @@
  * `unlock()` is called from the gate click / the mute button / first key press.
  */
 export const MUTE_KEY = 'elton.muted.v1';
+export const VOLUME_KEY = 'elton.volume.v1';
 
 const MASTER = 0.9;
 const BED_LEVEL = 0.13;          // overall level of the street/subway bed
@@ -47,6 +48,7 @@ function reverbImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
 export class Sound {
   ctx: AudioContext | null = null;
   muted: boolean;
+  volume = 0.8;                  // 0..1 slider position; the actual gain follows a squared curve (loudness is not linear)
   private master!: GainNode;
   private bus!: GainNode;            // dry sum of bed + voice
   private send!: GainNode;           // into reverb
@@ -62,7 +64,10 @@ export class Sound {
     let m = false;
     try { m = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* private mode */ }
     this.muted = m;
+    try { const v = parseFloat(localStorage.getItem(VOLUME_KEY) ?? ''); if (v >= 0 && v <= 1) this.volume = v; } catch { /* ignore */ }
   }
+
+  private gain() { return this.muted ? 0 : MASTER * this.volume * this.volume / 0.64; }   // slider 0.8 = the tuned MASTER level
 
   get running() { return !!this.ctx && this.ctx.state === 'running'; }
 
@@ -77,7 +82,7 @@ export class Sound {
     const ctx: AudioContext = new AC();
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : MASTER;
+    this.master.gain.value = this.gain();
     this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 2048;
     this.meterBuf = new Float32Array(this.analyser.fftSize);
     this.master.connect(this.analyser); this.master.connect(ctx.destination);
@@ -148,8 +153,14 @@ export class Sound {
   setMuted(m: boolean) {
     this.muted = m;
     try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch { /* ignore */ }
-    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : MASTER, this.ctx.currentTime, 0.08);
+    if (this.ctx) this.master.gain.setTargetAtTime(this.gain(), this.ctx.currentTime, 0.08);
     this.onChange(m);
+  }
+
+  setVolume(v: number) {
+    this.volume = Math.min(1, Math.max(0, v));
+    try { localStorage.setItem(VOLUME_KEY, String(this.volume)); } catch { /* ignore */ }
+    if (this.ctx) this.master.gain.setTargetAtTime(this.gain(), this.ctx.currentTime, 0.05);
   }
 
   /** Whether a story should be fetched and played at all right now. */

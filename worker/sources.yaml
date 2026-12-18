@@ -20,6 +20,23 @@ sources:
       image_base: https://weathercam.digitraffic.fi
       user_header: elton-art-project/worker
 
+  - id: caltrans-cctv
+    name: Caltrans CCTV cameras, California State Highway System (CWWP2 open data portal)
+    country: US-CA
+    kind: caltrans
+    allowed: true            # public data portal, no registration/key. Owner may switch this off at any time.
+    terms: >
+      Published by the California Department of Transportation on its Commercial Wholesale Web Portal (CWWP2) "in common data
+      formats for download"; no key or account. No separate open-data licence is stated on the portal; the Caltrans Conditions
+      of Use describe the sites as "a public service". Unlike Digitraffic there is no explicit CC licence, so we stay
+      conservative: one still at a time, politely (>= 2 s apart), in memory only, never stored, republished or credited as image
+      content; only invented text and a noise-derived image leave the worker. Frames can show vehicles/plates: never transcribed.
+    terms_url: https://dot.ca.gov/conditions-of-use
+    attribution: "Camera data: California Department of Transportation (Caltrans) CWWP2"
+    options:
+      base: https://cwwp2.dot.ca.gov
+      districts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+
   - id: sg-lta-traffic
     name: LTA Traffic Images via data.gov.sg (Singapore expressways)
     country: SG

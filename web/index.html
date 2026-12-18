@@ -16,8 +16,30 @@
   #cookie { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; max-width: min(92vw, 640px); box-sizing: border-box; display: none; align-items: center; gap: 14px; font-size: 11px; line-height: 1.45; letter-spacing: .04em; color: #e6e8f5; background: rgba(10,10,20,.82); border: 1px solid rgba(255,255,255,.2); padding: 10px 14px; z-index: 20; backdrop-filter: blur(6px); }
   #cookie button { background: transparent; color: inherit; border: 1px solid rgba(255,255,255,.45); padding: 6px 12px; font: inherit; cursor: pointer; flex: none; }
   #cookie button:hover { border-color: #fff; }
-  #mute { position: fixed; right: 14px; top: 12px; background: rgba(10,10,20,.55); color: #cfd3e6; border: 1px solid rgba(255,255,255,.25); padding: 8px 12px; font: inherit; font-size: 11px; letter-spacing: .1em; cursor: pointer; z-index: 5; }
-  #mute:hover { border-color: #fff; }
+  #bar { position: fixed; left: 0; right: 0; top: 0; height: 52px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: rgba(10,10,20,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid rgba(255,255,255,.12); z-index: 6; }
+  #bar h1 { margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: clip; font: 900 27px/1 "Courier New", Courier, monospace; letter-spacing: .16em; -webkit-text-stroke: 1.2px #ff4b33; text-transform: uppercase; color: #ff4b33;
+    /* scan-line lettering: the letters are cut into rounded horizontal strokes */
+    -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 2.4px, transparent 2.4px 4px); mask-image: repeating-linear-gradient(to bottom, #000 0 2.4px, transparent 2.4px 4px); text-shadow: 0 0 12px rgba(255,90,67,.5); }
+  #bar .ctl { display: flex; align-items: center; gap: 8px; }
+  #bar button { position: static; background: rgba(10,10,20,.55); color: #cfd3e6; border: 1px solid rgba(255,255,255,.25); padding: 7px 11px; font: inherit; font-size: 11px; letter-spacing: .1em; cursor: pointer; }
+  #bar button:hover { border-color: #fff; }
+  #vol { width: 84px; accent-color: #ff5a43; cursor: pointer; }
+  .modal { position: fixed; inset: 0; z-index: 15; display: none; align-items: center; justify-content: center; background: rgba(5,5,12,.72); backdrop-filter: blur(4px); padding: 64px 14px 14px; box-sizing: border-box; }
+  .modal.open { display: flex; }
+  .card { position: relative; max-width: min(980px, 96vw); max-height: 100%; overflow: auto; background: rgba(16,15,28,.96); border: 1px solid rgba(255,255,255,.2); padding: 22px 24px; line-height: 1.6; font-size: 13px; }
+  .card h2 { margin: 0 0 12px; font-weight: 400; letter-spacing: .3em; font-size: 13px; text-transform: uppercase; color: #ff5a43; }
+  .card p { margin: 0 0 12px; }
+  .x { position: absolute; right: 8px; top: 6px; background: transparent; color: #cfd3e6; border: 0; font-size: 22px; cursor: pointer; line-height: 1; }
+  #panel .card { display: flex; gap: 22px; align-items: flex-start; }
+  #panel .pic { flex: none; max-width: 52%; display: flex; flex-direction: column; gap: 10px; }
+  #panel img { max-width: 100%; max-height: 68vh; object-fit: contain; background: #000; display: block; }
+  #panel .tabs { display: flex; gap: 8px; }
+  #panel .tabs button, #panel .listen { background: transparent; color: #cfd3e6; border: 1px solid rgba(255,255,255,.3); padding: 6px 10px; font: inherit; font-size: 11px; cursor: pointer; }
+  #panel .tabs button.on { border-color: #ff5a43; color: #ff5a43; }
+  #panel .txt { flex: 1; min-width: 0; max-height: 72vh; overflow: auto; }
+  #panel .stream { white-space: pre-wrap; opacity: .92; }
+  #panel .meta { opacity: .5; font-size: 11px; margin-bottom: 10px; }
+  @media (max-width: 700px) { #panel .card { flex-direction: column; } #panel .pic { max-width: 100%; } #bar { gap: 8px; padding: 0 10px; } #bar h1 { font-size: 15px; letter-spacing: .03em; -webkit-text-stroke-width: .6px; } #vol { width: 48px; } #bar button { padding: 6px 8px; font-size: 10px; letter-spacing: .04em; } #bar .ctl { gap: 6px; } }
   #help { position: fixed; right: 14px; bottom: 52px; font-size: 10px; opacity: .45; text-align: right; pointer-events: none; }
 </style>
 </head>
@@ -25,7 +47,17 @@
 <div id="gate"><h1>enter</h1><p>click to begin</p></div>
 <div id="hud"></div>
 <div id="help"></div>
-<button id="mute" aria-pressed="false" aria-label="mute sound">sound on</button>
+<header id="bar"><h1>Elton&rsquo;s world</h1>
+  <div class="ctl"><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="volume"><button id="mute" aria-pressed="false" aria-label="mute sound">sound on</button><button id="about-btn">about</button></div></header>
+<div id="about" class="modal" role="dialog" aria-label="about"><div class="card"><button class="x" aria-label="close">&times;</button>
+<h2>About</h2>
+<p>Elton&rsquo;s world is an art project: a small gallery in which a half-human, half-machine artist tends a tree. Its fruit and leaves are screens.</p>
+<p>Pictures arrive from outside &mdash; sent by the owner through a messaging bot, or imagined from the view of a public traffic camera &mdash; and are hung on the tree. Later, on a home computer, local AI models look at each picture and write an endless stream of consciousness about it, then an old image model &ldquo;hallucinates&rdquo; the picture from that text. When the artist touches a screen, the image melts into its hallucination and the stream is projected as light on the wall, whispered by invented voices over the hum of a street or a subway.</p>
+<p>Everything the machine says is invented. The names, memories and people in the streams are fiction; nothing is a record of a real person. Camera frames are never stored or shown &mdash; only the invented text and image that came out of them are kept.</p>
+<p style="opacity:.55;font-size:11px">Click a screen to see it larger. Click and drag to look around, or press F for first person.</p></div></div>
+<div id="panel" class="modal" role="dialog" aria-label="picture"><div class="card"><button class="x" aria-label="close">&times;</button>
+<div class="pic"><img id="panel-img" alt=""><div class="tabs"><button data-k="raw">original</button><button data-k="processed">hallucinated</button><button class="listen" id="panel-listen">&#9654; listen</button></div></div>
+<div class="txt"><h2 id="panel-title"></h2><div class="meta" id="panel-meta"></div><div class="stream" id="panel-stream"></div></div></div></div>
 <button id="mode">first person [F]</button>
 <div id="cookie" role="dialog" aria-label="cookies and storage"><span>Cookies: this site sets no cookies and has no tracking or ads. It only keeps a small copy of the gallery in your browser&rsquo;s local storage so it can keep running offline.</span><button id="cookie-ok">ok</button></div>
 <script>

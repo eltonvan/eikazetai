@@ -52,6 +52,21 @@ def test_source_without_terms_or_bool_allowed_is_an_error(tmp_path):
         load_sources(p)
 
 
+def test_caltrans_source_lists_in_service_cameras_only_from_its_own_host(cam):
+    s = Source("ca", "CA", "US-CA", "caltrans", True, "t", "https://x", "c", {"base": cam.url, "districts": [7]})
+    fs = FrameSource([s], rng=random.Random(1))
+    cams = fs.cameras(s)
+    assert [c[0] for c in cams] == [f"{cam.url}/img/G0001.jpg"] and "I-5" in cams[0][1]       # not out-of-service, not a foreign host
+    f = fs.grab(attempts=3)
+    assert f.data == cam.good and f.place == "California"
+    assert any(p.startswith("/data/d7/cctv/cctvStatusD07.json") for p in cam.hits)
+
+
+def test_real_sources_file_has_caltrans_with_terms():
+    srcs = {s.id: s for s in load_sources(ROOT / "sources.yaml")}
+    assert srcs["caltrans-cctv"].kind == "caltrans" and srcs["caltrans-cctv"].terms_url.startswith("https://")
+
+
 # ---- frame source ----
 def test_grab_skips_stale_dark_removed_and_unlisted(cam):
     fs = FrameSource([src(cam)], rng=random.Random(1))

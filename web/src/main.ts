@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Artist } from './artist';
 import { Sound } from './audio';
+import { AboutPanel, ItemPanel } from './panel';
 import { CameraRig } from './cameraRig';
 import { Director } from './director';
 import { ScreenManager } from './screens';
@@ -143,6 +144,34 @@ addEventListener('resize', () => {
     render();
   });
 })();
+
+// ---- volume slider, about, and the detail panel (click a screen) ----
+const vol = document.getElementById('vol') as HTMLInputElement;
+vol.value = String(sound.volume);
+vol.addEventListener('input', () => { sound.unlock(); sound.setVolume(parseFloat(vol.value)); if (sound.muted && sound.volume > 0) sound.setMuted(false); });
+new AboutPanel();
+const panel = new ItemPanel(sound);
+panel.onOpen = () => { if (document.pointerLockElement) document.exitPointerLock(); };
+const ray = new THREE.Raycaster();
+function pick(cx: number, cy: number) {
+  const locked = !!document.pointerLockElement;
+  const ndc = locked ? new THREE.Vector2(0, 0) : new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const groups = screens.hangers.filter((h) => !h.disposed && !h.fallen).map((h) => h.screenGroup);
+  const hit = ray.intersectObjects(groups, true)[0];
+  if (!hit) return null;
+  return screens.hangers.find((h) => { let o: THREE.Object3D | null = hit.object; while (o) { if (o === h.screenGroup) return true; o = o.parent; } return false; }) ?? null;
+}
+let down: { x: number; y: number; t: number } | null = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  const d = down; down = null;
+  if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || performance.now() - d.t > 600) return;    // a drag/look, not a click
+  const h = pick(e.clientX, e.clientY);
+  if (h) panel.open(h.item);
+});
+renderer.domElement.addEventListener('pointermove', (e) => { if (!coarse && e.buttons === 0 && !document.pointerLockElement) renderer.domElement.style.cursor = pick(e.clientX, e.clientY) ? 'pointer' : ''; });
+(window as any).__panel = { panel, pick };
 
 // Enter gate (the click is also the user gesture that lets audio start)
 const gate = document.getElementById('gate')!;

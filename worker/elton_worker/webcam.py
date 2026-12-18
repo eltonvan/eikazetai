@@ -15,7 +15,7 @@ from PIL import Image, ImageStat
 log = logging.getLogger("elton.worker")
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "sources.yaml"
-COUNTRIES = {"FI": "Finland", "SG": "Singapore"}
+COUNTRIES = {"FI": "Finland", "SG": "Singapore", "US-CA": "California"}
 MAX_FRAME_BYTES = 4 * 1024 * 1024
 MAX_AGE_S = 3 * 3600
 MIN_BRIGHTNESS = 12          # 0-255; darker frames are skipped (up to a few tries) so the story has something to describe
@@ -70,22 +70,38 @@ class FrameSource:
         self.rng = rng or random.Random()
         self.http = session or requests.Session()
         self.http.headers["User-Agent"] = "elton-art-project/1.0 (artwork; text only is kept)"
-        self._lists: dict[str, tuple[float, list[tuple[str, str]]]] = {}
+        self._lists: dict[str, tuple[float, list[tuple[str, str]]]] = {}   # key: source id (caltrans: id:district)
         self._last: dict[str, float] = {}
 
     # ---- camera listings (small JSON; the *images* are never cached) ----
     def cameras(self, s: Source) -> list[tuple[str, str]]:
-        ttl = 6 * 3600 if s.kind == "digitraffic" else 120
-        hit = self._lists.get(s.id)
+        ttl = 6 * 3600 if s.kind in ("digitraffic", "caltrans") else 120
+        o = s.options
+        key = s.id
+        district = 0
+        if s.kind == "caltrans":              # 12 districts, each a 0.1-2.5 MB listing: fetch one at random, keep it 6 h
+            district = self.rng.choice(o.get("districts") or list(range(1, 13)))
+            key = f"{s.id}:{district}"
+        hit = self._lists.get(key)
         if hit and time.monotonic() - hit[0] < ttl:
             return hit[1]
-        o = s.options
         if s.kind == "digitraffic":
             r = self.http.get(f"{o['api_base']}/api/weathercam/v1/stations", headers={"Digitraffic-User": o.get("user_header", "elton")}, timeout=30)
             r.raise_for_status()
             cams = [(f"{o['image_base']}/{p['id']}.jpg", f"{f['properties'].get('name', '?')} {p['id']}")
                     for f in r.json()["features"] if f["properties"].get("collectionStatus") == "GATHERING"
                     for p in f["properties"].get("presets", []) if p.get("inCollection")]
+        elif s.kind == "caltrans":
+            r = self.http.get(f"{o['base']}/data/d{district}/cctv/cctvStatusD{district:02d}.json", timeout=60)
+            r.raise_for_status()
+            cams = []
+            for e in r.json()["data"]:
+                c = e["cctv"]
+                url = (c.get("imageData", {}).get("static", {}) or {}).get("currentImageURL", "")
+                if c.get("inService") != "true" or not url.startswith(o["base"] + "/"):      # only ever fetch from the portal's own host
+                    continue
+                loc = c.get("location", {})
+                cams.append((url, f"{loc.get('route', '?')} {loc.get('locationName', '?')} d{district}"))
         elif s.kind == "sg_traffic":
             r = self.http.get(o["api_url"], timeout=30)
             r.raise_for_status()
@@ -96,7 +112,7 @@ class FrameSource:
             raise ValueError(f"unknown source kind {s.kind!r}")
         if not cams:
             raise NoFrame(f"{s.id}: no cameras listed")
-        self._lists[s.id] = (time.monotonic(), cams)
+        self._lists[key] = (time.monotonic(), cams)
         return cams
 
     def _fetch(self, s: Source, url: str) -> bytes | None:

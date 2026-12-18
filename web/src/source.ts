@@ -13,6 +13,10 @@ export interface Item {
   /** Whispered reading of the stream (OGG), and its language code; present when the worker produced one. */
   audioUrl?: string;
   lang?: string;
+  /** Full URLs of the original and hallucinated pictures (for the detail panel); absent for demo items. */
+  rawUrl?: string;
+  processedUrl?: string;
+  source?: string;
   /** Client-side rotation bookkeeping (ms epoch), used by the director to pick what to present next. */
   lastPresentedAt?: number;
 }
