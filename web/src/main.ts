@@ -87,7 +87,7 @@ function setHelp(m: string) {
   help.innerHTML = m === 'first'
     ? (coarse ? 'left: move &nbsp; right: look' : 'WASD move · shift run · mouse look · Q/E turn · I picture')
     : 'I: picture of the current story';
-  modeBtn.textContent = m === 'first' ? 'guided view [F]' : 'first person [F]';
+  modeBtn.textContent = 'change view [F]';
 }
 rig.onModeChange = setHelp;
 modeBtn.addEventListener('click', () => { rig.toggle(); modeBtn.blur(); });
@@ -158,15 +158,6 @@ for (const [id, bus] of [['mix-bed', 'bed'], ['mix-voice', 'voice']] as const) {
 }
 const idle = new IdleWhispers(sound, wall, '', parseFloat(params.get('whispergap') ?? '0') || 0);
 sound.onUnlock = () => idle.start();
-let testNo = 0;
-const mixNote = document.getElementById('mix-note')!;
-document.getElementById('mix-test')!.addEventListener('click', async () => {
-  sound.unlock(); if (sound.muted) sound.setMuted(false);
-  for (let i = 0; i < 20 && !sound.running; i++) await new Promise((r) => setTimeout(r, 100));
-  const ok = await idle.tick(true);
-  mixNote.textContent = (ok ? `playing ${idle.last!.file.replace('.ogg', '')}` : 'whisper could not play: is the sound blocked by the browser, or the volume at 0?') + ` \u00b7 background: ${sound.bedStatus}`;
-  testNo++;
-});
 const mixer = document.getElementById('mixer')!, mixerBtn = document.getElementById('mixer-btn')!;
 mixerBtn.addEventListener('click', () => { const o = mixer.classList.toggle('open'); mixerBtn.setAttribute('aria-expanded', String(o)); mixerBtn.blur(); });
 addEventListener('pointerdown', (e) => { if (mixer.classList.contains('open') && !mixer.contains(e.target as Node) && e.target !== mixerBtn) { mixer.classList.remove('open'); mixerBtn.setAttribute('aria-expanded', 'false'); } });
@@ -205,7 +196,9 @@ addEventListener('keydown', (e) => {
 // Enter gate (the click is also the user gesture that lets audio start)
 const gate = document.getElementById('gate')!;
 const muteBtn = document.getElementById('mute') as HTMLButtonElement;
-const showMute = (m: boolean) => { muteBtn.textContent = m ? 'sound off' : 'sound on'; muteBtn.setAttribute('aria-pressed', String(m)); muteBtn.style.opacity = m ? '0.7' : '1'; };
+const ICON_ON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>';
+const ICON_OFF = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+const showMute = (m: boolean) => { muteBtn.innerHTML = m ? ICON_OFF : ICON_ON; muteBtn.setAttribute('aria-pressed', String(m)); muteBtn.setAttribute('aria-label', m ? 'sound is off: turn on' : 'sound is on: turn off'); muteBtn.title = m ? 'sound off' : 'sound on'; muteBtn.style.opacity = m ? '0.7' : '1'; };
 showMute(sound.muted); sound.onChange = showMute;
 muteBtn.addEventListener('click', () => { sound.unlock(); sound.setMuted(!sound.muted); muteBtn.blur(); });
 for (const ev of ['keydown', 'pointerdown'] as const) addEventListener(ev, () => { if (!sound.ctx) sound.unlock(); }, { once: false, passive: true });

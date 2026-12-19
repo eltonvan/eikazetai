@@ -26,10 +26,10 @@ for (const low of [false, true]) {
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(`${FILE}?demo&skipgate&capture${low ? '&low' : ''}`); await p.waitForFunction(() => window.__tree, null, { timeout: 30000 });
   check(`${tag}: no audio context before a gesture`, await p.evaluate(() => !window.__tree.sound.ctx));
-  check(`${tag}: mute button visible, says sound on`, (await p.textContent('#mute')) === 'sound on');
+  check(`${tag}: mute button visible, says sound on`, (await p.getAttribute('#mute', 'title')) === 'sound on');
   await p.click('#mute'); await p.click('#mute');                 // unlock via gesture, toggle off and on again
   check(`${tag}: context running after click`, await p.evaluate(() => window.__tree.sound.running));
-  check(`${tag}: unmuted again`, (await p.textContent('#mute')) === 'sound on' && !(await p.evaluate(() => window.__tree.sound.muted)));
+  check(`${tag}: unmuted again`, (await p.getAttribute('#mute', 'title')) === 'sound on' && !(await p.evaluate(() => window.__tree.sound.muted)));
   await wait(p, 800);
   const bed = await meter(p); console.log(`      bed level (${tag}): mean ${bed.mean.toFixed(4)} max ${bed.max.toFixed(4)}`);
   check(`${tag}: street/subway bed is audible but quiet`, bed.mean > 0.004 && bed.max < 0.3, JSON.stringify(bed));
@@ -45,11 +45,11 @@ for (const low of [false, true]) {
   await p.click('#mute'); await wait(p, 900);
   const muted = await meter(p, 800);
   check(`${tag}: muted output is silent`, muted.max < 0.0005, JSON.stringify(muted));
-  check(`${tag}: button says sound off`, (await p.textContent('#mute')) === 'sound off' && (await p.getAttribute('#mute', 'aria-pressed')) === 'true');
+  check(`${tag}: button says sound off`, (await p.getAttribute('#mute', 'title')) === 'sound off' && (await p.getAttribute('#mute', 'aria-pressed')) === 'true');
   check(`${tag}: muted => stories are not fetched/played`, (await p.evaluate((u) => window.__tree.sound.speak(u), url)) === null);
   // persistence
   await p.reload(); await p.waitForFunction(() => window.__tree, null, { timeout: 30000 });
-  check(`${tag}: mute survives a reload`, (await p.textContent('#mute')) === 'sound off' && await p.evaluate(() => window.__tree.sound.muted));
+  check(`${tag}: mute survives a reload`, (await p.getAttribute('#mute', 'title')) === 'sound off' && await p.evaluate(() => window.__tree.sound.muted));
   await p.click('#mute'); await wait(p, 700);
   check(`${tag}: unmute works after reload`, (await meter(p, 800)).mean > 0.004);
   check(`${tag}: no page errors`, errs.length === 0, errs.join('|'));

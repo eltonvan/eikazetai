@@ -24,13 +24,13 @@
   #bar .ctl { display: flex; align-items: center; gap: 8px; }
   #bar button { position: static; background: rgba(10,10,20,.55); color: #cfd3e6; border: 1px solid rgba(255,255,255,.25); padding: 12px 16px; font: inherit; font-size: 13px; letter-spacing: .1em; cursor: pointer; }
   #bar button:hover { border-color: #fff; }
+  #bar #mute { padding: 8px 9px; line-height: 0; }
   #mixer { position: fixed; right: 14px; top: calc(var(--bar) + 8px); z-index: 7; display: none; flex-direction: column; gap: 10px; padding: 12px 14px; background: rgba(10,10,20,.82); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.2); font-size: 11px; letter-spacing: .08em; }
   #mixer.open { display: flex; }
   #mixer label { display: grid; grid-template-columns: 78px 130px; align-items: center; gap: 10px; }
   #mixer input { width: 130px; accent-color: #ff5a43; cursor: pointer; }
   #mixer button { background: transparent; color: #cfd3e6; border: 1px solid rgba(255,255,255,.3); padding: 7px 10px; font: inherit; font-size: 11px; cursor: pointer; }
   #mixer button:hover { border-color: #ff5a43; }
-  #mix-note { font-size: 10px; opacity: .55; max-width: 220px; line-height: 1.4; }
   #now { position: fixed; left: 14px; top: calc(var(--bar) + 12px); width: 190px; z-index: 4; display: none; background: rgba(10,10,20,.6); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.2); cursor: pointer; font-size: 10px; line-height: 1.45; }
   #now.on { display: block; }
   #now:hover { border-color: #fff; }
@@ -64,22 +64,23 @@
 <div id="hud"></div>
 <div id="help"></div>
 <header id="bar"><h1>eik&aacute;zetai</h1>
-  <div class="ctl"><button id="mixer-btn" aria-expanded="false">mixer</button><button id="mute" aria-pressed="false" aria-label="mute sound">sound on</button><button id="about-btn">about</button></div></header>
+  <div class="ctl"><button id="mixer-btn" aria-expanded="false">mixer</button><button id="mute" aria-pressed="false" aria-label="sound is on: turn off" title="sound on"></button><button id="about-btn">about</button></div></header>
 <div id="mixer" role="group" aria-label="sound mixer"><label>master<input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></label>
 <label>background<input id="mix-bed" type="range" min="0" max="1" step="0.01" value="0.8"></label>
 <label>voices<input id="mix-voice" type="range" min="0" max="1" step="0.01" value="0.8"></label>
-<button id="mix-test">&#9654; play a test whisper</button><div id="mix-note"></div></div>
+</div>
 <div id="now" role="button" tabindex="0" aria-label="last story: open picture"><img id="now-img" alt=""><div><b id="now-id"></b><span id="now-text"></span></div></div>
 <div id="about" class="modal" role="dialog" aria-label="about"><div class="card"><button class="x" aria-label="close">&times;</button>
 <h2>About</h2>
 <p>We never see the world; we guess it. Light arrives, the brain fills in the gaps, and memory retells the story a little differently each time.</p>
 <p>Here we hang the fruit of our perception, and let imagination do the ripening. What is seen becomes a thought, the thought becomes a story, and the story becomes something that was never there. Each fruit is partly what happened and partly what we needed it to be. Some are held, some are forgotten, and some fall.</p>
 <p>eik&aacute;zetai does not ask which version is true. It asks whether we ever had access to anything but the fruit.</p>
-<p style="opacity:.55;font-size:11px">Click a screen, or press I, to see it larger. Click and drag to look around, or press F for first person.</p></div></div>
+<p style="opacity:.55;font-size:11px">Click a screen, or press I, to see it larger. Click and drag to look around, or press F to change view.</p>
+<p>Contact: <a href="mailto:eikazetai@gmail.com" style="color:inherit">eikazetai@gmail.com</a></p></div></div>
 <div id="panel" class="modal" role="dialog" aria-label="picture"><div class="card"><button class="x" aria-label="close">&times;</button>
 <div class="pic"><img id="panel-img" alt=""><div class="tabs"><button data-k="raw">original</button><button data-k="processed">reflected</button><button class="listen" id="panel-listen">&#9654; listen</button></div></div>
 <div class="txt"><h2 id="panel-title"></h2><div class="meta" id="panel-meta"></div><div class="stream" id="panel-stream"></div><div class="stream trans" id="panel-translation"></div></div></div></div>
-<button id="mode">first person [F]</button>
+<button id="mode">change view [F]</button>
 <div id="cookie" role="dialog" aria-label="cookies and storage"><span>Cookies: this site sets no cookies and has no tracking or ads. It only keeps a small copy of the gallery in your browser&rsquo;s local storage so it can keep running offline.</span><button id="cookie-ok">ok</button></div>
 <script>
 (function () {
