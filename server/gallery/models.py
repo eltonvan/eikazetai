@@ -24,6 +24,7 @@ class Item(models.Model):
     voice = models.CharField(max_length=60, null=True, blank=True)         # persona id (private)
     description = models.TextField(null=True, blank=True)  # private
     stream = models.TextField(null=True, blank=True)
+    translation = models.TextField(null=True, blank=True)                   # English rendering of a non-English stream
     attempts = models.IntegerField(default=0)
     lease_until = models.DateTimeField(null=True, blank=True)
     lease_token = models.CharField(max_length=36, null=True, blank=True)  # private; stale workers can't complete

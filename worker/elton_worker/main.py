@@ -31,7 +31,7 @@ def process(client: ServerClient, pipeline: Pipeline, job: Job, heartbeat_s: flo
         raw = client.fetch_raw(job) if job.kind == "image" else None
         res = pipeline.run(job.id, job.kind, raw)
         del raw  # in-memory only
-        client.complete(job, res.stream, res.description, res.jpeg, res.audio, res.lang, res.voice)
+        client.complete(job, res.stream, res.description, res.jpeg, res.audio, res.lang, res.voice, res.translation)
         log.info("job %s (%s) done in %.1fs", job.id, job.kind, time.monotonic() - t0)
     except LeaseLost:
         log.warning("job %s: lease lost, abandoning", job.id)

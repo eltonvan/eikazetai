@@ -37,6 +37,7 @@ export class ItemPanel {
   private title = document.getElementById('panel-title')!;
   private meta = document.getElementById('panel-meta')!;
   private stream = document.getElementById('panel-stream')!;
+  private translation = document.getElementById('panel-translation') as HTMLElement;
   private tabs = [...this.root.querySelectorAll<HTMLButtonElement>('.tabs button[data-k]')];
   private listen = document.getElementById('panel-listen') as HTMLButtonElement;
   private item: Item | null = null;
@@ -63,6 +64,8 @@ export class ItemPanel {
     this.title.textContent = `#${item.id}`;
     this.meta.textContent = '';                       // never say who or what sent it
     this.stream.textContent = item.stream ?? '';      // no model-generated text yet: show nothing
+    this.translation.textContent = item.translation ?? '';
+    this.translation.style.display = item.translation ? '' : 'none';
     (this.stream as HTMLElement).dir = item.lang === 'he' || item.lang === 'ar' ? 'rtl' : 'auto';
     const has = { raw: !!item.rawUrl, processed: !!item.processedUrl };
     for (const t of this.tabs) t.style.display = has.raw && has.processed ? '' : 'none';
@@ -76,7 +79,7 @@ export class ItemPanel {
   private show(k: 'raw' | 'processed') {
     const it = this.item!;
     this.tabs.forEach((t) => t.classList.toggle('on', t.dataset.k === k));
-    this.img.alt = `${k === 'raw' ? 'original' : 'hallucinated'} picture #${it.id}`;
+    this.img.alt = `${k === 'raw' ? 'original' : 'reflected'} picture #${it.id}`;
     this.img.src = (k === 'raw' ? it.rawUrl : it.processedUrl) ?? it.rawUrl ?? it.processedUrl ?? this.fromTexture(it);
   }
 

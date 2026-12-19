@@ -50,11 +50,13 @@ class FakePipeline:
         buf = io.BytesIO()
         out.save(buf, "JPEG", quality=85)
         stream = _stream(rng, kind)
-        audio = lang = voice = None
+        audio = lang = voice = translation = None
         try:                                              # fake buzz through the real whisper chain + OGG encoder
             persona = voicemod.pick([p for p in voicemod.load_personas(self.voices_file) if p.enabled], job_id)
             if persona:
                 audio, lang, voice = voicemod.render(voicemod.FakeEngine(), stream, persona, job_id), persona.lang, persona.id
+                if not persona.lang.startswith("en"):
+                    translation = "[fake translation] " + stream
         except Exception as e:
             print(f"fake voice skipped: {e}")
-        return Result(desc, stream, buf.getvalue(), audio=audio, lang=lang, voice=voice)
+        return Result(desc, stream, buf.getvalue(), audio=audio, lang=lang, voice=voice, translation=translation)

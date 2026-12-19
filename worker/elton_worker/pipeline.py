@@ -11,6 +11,7 @@ class Result:
     audio: bytes | None = None                    # whispered story, OGG Vorbis (optional)
     lang: str | None = None
     voice: str | None = None
+    translation: str | None = None                # English rendering when the stream is in another language
 
 
 class Pipeline(Protocol):

@@ -168,3 +168,17 @@ def test_idle_worker_gets_an_automatic_webcam_job_at_most_once_per_interval(clie
     assert client.post("/api/worker/claim", **AUTH).status_code == 204          # too soon for another one
     Item.objects.update(created_at=timezone.now() - timedelta(minutes=21))
     assert client.post("/api/worker/claim", **AUTH).status_code == 200          # interval passed
+
+
+def test_complete_with_translation_is_public_and_optional(client):
+    it = queued_item()
+    job = post_claim(client).json()
+    r = client.post("/api/worker/complete", {"id": it.id, "token": job["token"], "stream": "s", "image": jpg(),
+                                              "translation": "an english rendering"}, **AUTH)
+    assert r.status_code == 200
+    [pub] = client.get("/api/items").json()
+    assert pub["translation"] == "an english rendering"
+    it2 = queued_item()
+    job2 = post_claim(client).json()
+    client.post("/api/worker/complete", {"id": it2.id, "token": job2["token"], "stream": "s", "image": jpg()}, **AUTH)
+    assert "translation" not in next(p for p in client.get("/api/items").json() if p["id"] == it2.id)

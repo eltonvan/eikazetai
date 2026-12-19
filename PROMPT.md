@@ -7,7 +7,7 @@ the 3D world; extend it through its existing plug-in points (`ItemSource`, `Mani
 
 The goal: Eitan sends images via Telegram → they appear on the tree → a local pipeline on his Windows PC (RTX 4060, 8 GB,
 Ollama + ComfyUI) turns each into a stream of consciousness (including invented thoughts and identities of the people in
-it) and an image "hallucinated" by an old SD 1.5-class model driven by that stream in chunks → the artist touches the
+it) and an image "reflected" by an old SD 1.5-class model driven by that stream in chunks → the artist touches the
 screen, the image crossfades, the text is projected on the wall → when the PC is off, stored content is replayed on
 rotation. New content generation is owner-only (Telegram owner ID, or a password-protected admin page). Everything runs
 on his home server (Ubuntu, Docker, Cloudflare tunnel). Webcam sources come from legitimately accessible public

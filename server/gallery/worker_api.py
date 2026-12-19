@@ -12,6 +12,7 @@ from . import media, services
 
 MAX_STREAM = 20_000
 MAX_DESC = 8_000
+MAX_TRANSLATION = 4_000
 
 
 def worker_auth(view):
@@ -80,6 +81,7 @@ def complete(request):
         return JsonResponse({"error": "id, stream and image are required"}, status=400)
     if len(stream) > MAX_STREAM or len(desc) > MAX_DESC or f.size > settings.MAX_UPLOAD_BYTES:
         return JsonResponse({"error": "too large"}, status=413)
+    translation = (request.POST.get("translation") or "").strip()[:MAX_TRANSLATION] or None
     lang = (request.POST.get("lang") or "").strip()[:12] or None
     voice = (request.POST.get("voice") or "").strip()[:60] or None
     audio = request.FILES.get("audio")
@@ -97,7 +99,7 @@ def complete(request):
             media.remove(name)
             return JsonResponse({"error": "audio must be an ogg file"}, status=400)
     if not services.complete(item_id, token, stream=stream, description=desc, processed_file=name, aspect=aspect,
-                             audio_file=audio_name, lang=lang, voice=voice):
+                             audio_file=audio_name, lang=lang, voice=voice, translation=translation):
         media.remove(name); media.remove(audio_name)
         return JsonResponse({"error": "lease lost"}, status=409)
     return JsonResponse({"ok": True})

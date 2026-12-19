@@ -11,6 +11,7 @@ export interface ApiItem {
   rawUrl?: string;
   processedUrl?: string;
   stream?: string;
+  translation?: string;
   audioUrl?: string;
   lang?: string;
   createdAt: number;
@@ -72,7 +73,7 @@ export class HttpSource implements ItemSource {
     const showing = a.rawUrl ? 'raw' : 'processed';
     const url = (showing === 'raw' ? a.rawUrl : a.processedUrl)!;
     const texture = await this.tex(url, a.aspect, a.id);
-    const item: Item = { id: a.id, texture, aspect: a.aspect, caption: `#${a.id}`, stream: a.stream, lang: a.lang, ...this.urls(a), source: a.source };
+    const item: Item = { id: a.id, texture, aspect: a.aspect, caption: `#${a.id}`, stream: a.stream, translation: a.translation, lang: a.lang, ...this.urls(a), source: a.source };
     this.entries.set(a.id, { api: a, item, showing });
     return item;
   }
@@ -112,7 +113,7 @@ export class HttpSource implements ItemSource {
   private async ingest(a: ApiItem) {
     const known = this.entries.get(a.id);
     if (known) {                       // existing item got processed: remember it for its next presentation
-      known.api = a; known.item.stream = a.stream; known.item.lang = a.lang; Object.assign(known.item, this.urls(a));
+      known.api = a; known.item.stream = a.stream; known.item.translation = a.translation; known.item.lang = a.lang; Object.assign(known.item, this.urls(a));
       return;
     }
     const item = await this.build(a);

@@ -127,3 +127,13 @@ def test_ollama_wait_unloaded_raises_if_stuck(rig):
     o.loaded.add("zombie")
     with pytest.raises(Exception, match="still resident"):
         Ollama(o.url).wait_unloaded(timeout=1)
+
+
+def test_stream_limited_to_700_and_translated_only_when_not_english(rig):
+    o, c, cfg = rig
+    from dataclasses import replace
+    res = RealPipeline(cfg).run(1, "image", jpeg())
+    assert len(res.stream) <= 700 and res.translation is None            # English: nothing to translate
+    res = RealPipeline(replace(cfg, language="Spanish")).run(2, "image", jpeg())
+    assert len(res.stream) <= 700 and res.translation
+    assert any("Translate this text into plain, natural English" in d["prompt"] for d in o.calls)

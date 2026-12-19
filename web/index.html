@@ -52,6 +52,8 @@
   #panel .tabs button.on { border-color: #ff5a43; color: #ff5a43; }
   #panel .txt { flex: 1; min-width: 0; max-height: 72vh; overflow: auto; }
   #panel .stream { white-space: pre-wrap; opacity: .92; }
+  #panel .trans { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.15); opacity: .62; font-style: italic; }
+  #panel .trans::before { content: "in English"; display: block; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; font-style: normal; opacity: .7; margin-bottom: 4px; }
   #panel .meta { opacity: .5; font-size: 11px; margin-bottom: 10px; }
   @media (max-width: 700px) { #panel .card { flex-direction: column; } #panel .pic { max-width: 100%; } #bar { flex-direction: column; align-items: flex-start; justify-content: center; gap: 16px; padding: 0 14px; } #bar h1 { flex: none; } #bar h1 { font-size: 30px; letter-spacing: .04em; -webkit-text-stroke-width: 1.2px; -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 3px, transparent 3px 5.5px); mask-image: repeating-linear-gradient(to bottom, #000 0 3px, transparent 3px 5.5px); } #now { width: 112px; top: calc(var(--bar) + 8px); } #now span { display: none; } #bar button { padding: 8px 9px; font-size: 11px; letter-spacing: .04em; } #bar .ctl { gap: 6px; } }
   #help { position: fixed; right: 14px; bottom: 52px; font-size: 10px; opacity: .45; text-align: right; pointer-events: none; }
@@ -75,8 +77,8 @@
 <p>eik&aacute;zetai does not ask which version is true. It asks whether we ever had access to anything but the fruit.</p>
 <p style="opacity:.55;font-size:11px">Click a screen, or press I, to see it larger. Click and drag to look around, or press F for first person.</p></div></div>
 <div id="panel" class="modal" role="dialog" aria-label="picture"><div class="card"><button class="x" aria-label="close">&times;</button>
-<div class="pic"><img id="panel-img" alt=""><div class="tabs"><button data-k="raw">original</button><button data-k="processed">hallucinated</button><button class="listen" id="panel-listen">&#9654; listen</button></div></div>
-<div class="txt"><h2 id="panel-title"></h2><div class="meta" id="panel-meta"></div><div class="stream" id="panel-stream"></div></div></div></div>
+<div class="pic"><img id="panel-img" alt=""><div class="tabs"><button data-k="raw">original</button><button data-k="processed">reflected</button><button class="listen" id="panel-listen">&#9654; listen</button></div></div>
+<div class="txt"><h2 id="panel-title"></h2><div class="meta" id="panel-meta"></div><div class="stream" id="panel-stream"></div><div class="stream trans" id="panel-translation"></div></div></div></div>
 <button id="mode">first person [F]</button>
 <div id="cookie" role="dialog" aria-label="cookies and storage"><span>Cookies: this site sets no cookies and has no tracking or ads. It only keeps a small copy of the gallery in your browser&rsquo;s local storage so it can keep running offline.</span><button id="cookie-ok">ok</button></div>
 <script>

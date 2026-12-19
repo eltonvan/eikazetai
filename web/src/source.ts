@@ -10,6 +10,8 @@ export interface Item {
   caption: string;
   /** Invented stream of consciousness; present once the item is processed. Projected on the wall when presented. */
   stream?: string;
+  /** English rendering of the stream, when it is in another language. */
+  translation?: string;
   /** Whispered reading of the stream (OGG), and its language code; present when the worker produced one. */
   audioUrl?: string;
   lang?: string;

@@ -2,7 +2,7 @@
 
 Art project: a game-like 3D gallery website. A half-human/half-machine artist tends a tree whose fruit and leaves are
 small screens. Images arrive via Telegram, are hung on the tree, then (in batches, on a home GPU PC) turned into
-streams of consciousness by local models and "hallucinated" by an old image model. The stream is projected as light
+streams of consciousness by local models and "reflected" by an old image model. The stream is projected as light
 on a gallery wall. The owner (Eitan) directs; you build everything. Be direct and practical; tell him honestly when
 something is weak or doesn't work.
 

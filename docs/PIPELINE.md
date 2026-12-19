@@ -33,7 +33,7 @@ Telegram `/generate` (owner-ID gated) or the web admin page `/admin` (password).
    and prune it. English default; language configurable.
 3. **Manipulate**: ComfyUI (SD 1.5-class, img2img) via its HTTP API with a workflow JSON in `worker/workflows/`.
    The long stream is the prompt "overwhelm": split into chunks (~60 words), run N passes (3–6), each pass uses the next
-   chunk as prompt with increasing denoise (0.35→0.6), low steps, high CFG — drifting, melting, hallucinated look.
+   chunk as prompt with increasing denoise (0.35→0.6), low steps, high CFG — drifting, melting, "reflected" look.
    Output 768 px max side, JPEG q85.
 4. Upload result to server. Free VRAM between stages.
 `--fake` mode: no models; deterministic placeholder caption/stream/image so server+web can be tested end to end.

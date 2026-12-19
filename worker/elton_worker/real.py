@@ -20,7 +20,7 @@ from . import voice as voicemod
 
 log = logging.getLogger("elton.worker")
 
-MIN_CHARS, MAX_CHARS = 600, 1500
+MIN_CHARS, MAX_CHARS = 350, 700
 
 DESCRIBE_PROMPT = (
     "Describe this image plainly and concretely in 4 to 6 sentences: what is in it, who or what is shown "
@@ -47,8 +47,11 @@ STREAM_USER = """BACKGROUND MOOD (only a faint colouring, never the subject)
 THE PICTURE IN FRONT OF YOU NOW (this is the subject)
 {description}
 
-Write a stream of consciousness in {language}: ONE block of prose, between 700 and 1200 characters. No title, no lists, no quotation marks, no commentary about the task.
+Write a stream of consciousness in {language}: ONE block of prose, between 450 and 700 characters (never more than 700). No title, no lists, no quotation marks, no commentary about the task.
 It must start from what is really in the picture above and stay with its people, objects and place. Include: what is seen; the invented inner thoughts of the people or things in it; invented names, identities and backstories for them (pure fiction, never a real identity), choosing NEW names every time and never reusing a name from the background; drift and free association; fragments, interrupted sentences, repeated words. Touch at most ONE of the recurring obsessions, briefly, as an aside."""
+TRANSLATE_PROMPT = """Translate this text into plain, natural English. Keep its fragments, repetitions and strangeness; do not explain, summarise or add anything. Return only the translation.
+
+{text}"""
 MIND_UPDATE = """Here is a thought you just wrote:
 {stream}
 
@@ -131,7 +134,7 @@ class RealPipeline:
 
     def stream(self, description: str, mind: mindmod.Mind, language: str | None = None) -> str:
         user = STREAM_USER.format(mind=mind.render(), description=description, language=language or self.cfg.language)
-        opts = {"temperature": 1.1, "top_p": 0.95, "repeat_penalty": 1.12, "num_predict": 520, "num_ctx": 4096}
+        opts = {"temperature": 1.1, "top_p": 0.95, "repeat_penalty": 1.12, "num_predict": 420, "num_ctx": 4096}
         text = clean_stream(self.ollama.generate(self.cfg.text_model, user, system=STREAM_SYSTEM, options=opts))
         if len(text) < MIN_CHARS // 2:     # model gave up early: one more try
             log.warning("stream too short (%d chars), retrying once", len(text))
@@ -139,6 +142,16 @@ class RealPipeline:
         if not text:
             raise RuntimeError("text model returned an empty stream")
         return text
+
+    def translate(self, text: str) -> str | None:
+        """English rendering of a non-English stream. Non-fatal: the story is fine without it."""
+        try:
+            t = clean_stream(self.ollama.generate(self.cfg.text_model, TRANSLATE_PROMPT.format(text=text),
+                                                  options={"temperature": 0.3, "num_predict": 520, "num_ctx": 4096}))
+            return t[:1500] or None
+        except Exception as e:
+            log.warning("translation failed (story shown without it): %s", e)
+            return None
 
     def remember(self, stream: str, mind: mindmod.Mind) -> None:
         summary, mood, obs = stream[:120].rsplit(" ", 1)[0] + "…", None, None        # fallback if the model won't give JSON
@@ -205,7 +218,9 @@ class RealPipeline:
         persona = voicemod.pick(self.personas, job_id) if self.tts else None
         mind = mindmod.load(self.cfg.mind_path)
         try:
-            stream = self.stream(description, mind, persona.language if persona else None)
+            language = persona.language if persona else self.cfg.language
+            stream = self.stream(description, mind, language)
+            translation = self.translate(stream) if language.strip().lower() != "english" else None
             self.remember(stream, mind)
         finally:
             self._unload(self.cfg.text_model)
@@ -219,4 +234,5 @@ class RealPipeline:
         if persona:
             mark("voice")
         return Result(description + source_note, stream, buf.getvalue(), T,
-                      audio=audio, lang=persona.lang if audio else None, voice=persona.id if audio else None)   # camera label is audit info, not story material
+                      audio=audio, lang=persona.lang if audio else None, voice=persona.id if audio else None,
+                      translation=translation)   # camera label is audit info, not story material
