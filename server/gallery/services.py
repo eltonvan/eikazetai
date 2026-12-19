@@ -23,6 +23,8 @@ def to_public(i: Item) -> dict:
         out["processedUrl"] = f"/media/{i.processed_file}"
     if done and i.stream:
         out["stream"] = i.stream
+    if i.raw_file and i.credit:
+        out["credit"] = i.credit
     if done and i.translation:
         out["translation"] = i.translation
     if done and i.audio_file:
@@ -35,7 +37,7 @@ def to_public(i: Item) -> dict:
 
 
 def list_public() -> list[dict]:
-    # webcam items have no raw image: invisible until processed
+    # webcam items are invisible until processed (their original still, if any, arrives together with the result)
     qs = Item.objects.filter(hidden=False).exclude(source=Item.Source.WEBCAM, state__in=[s for s in S.values if s != S.PROCESSED])
     return [to_public(i) for i in qs]
 
@@ -122,7 +124,7 @@ def heartbeat(item_id: int, token: str) -> bool:
 
 def complete(item_id: int, token: str, *, stream: str, description: str, processed_file: str, aspect: float | None,
              audio_file: str | None = None, lang: str | None = None, voice: str | None = None,
-             translation: str | None = None) -> Item | None:
+             translation: str | None = None, raw_file: str | None = None, credit: str | None = None) -> Item | None:
     """Returns the item, or None if the lease is gone (expired and re-leased, or already completed)."""
     now = timezone.now()
     item = Item.objects.filter(id=item_id, state=S.PROCESSING, lease_token=token).first()
@@ -132,7 +134,8 @@ def complete(item_id: int, token: str, *, stream: str, description: str, process
     Item.objects.filter(id=item_id, lease_token=token).update(
         state=S.PROCESSED, stream=stream, description=description, processed_file=processed_file,
         audio_file=audio_file, lang=lang, voice=voice, translation=translation,
-        # webcam items have no raw image, so the processed image defines the aspect
+        **({"raw_file": raw_file, "credit": credit} if raw_file and first_visible else {}),   # webcam still, only for webcam jobs
+        # webcam items: the processed image defines the aspect (it is made from the still, same shape)
         aspect=aspect if (first_visible and aspect) else item.aspect,
         processed_at=now, lease_until=None, lease_token=None, last_error=None)
     item.refresh_from_db()

@@ -36,11 +36,12 @@ class Source:
     terms_url: str
     attribution: str
     options: dict = field(default_factory=dict)
+    publish_frame: bool = False      # owner decision per source: show the original still next to the reflected image
 
 
 @dataclass
 class Frame:
-    data: bytes              # in memory only. The caller must not persist it.
+    data: bytes              # in memory only: never written to disk by the worker (it may be uploaded when the source allows it)
     source: Source
     label: str
 
@@ -60,7 +61,8 @@ def load_sources(path: str | Path = DEFAULT_PATH) -> list[Source]:
         if not isinstance(e.get("allowed"), bool):
             raise ValueError(f"source {e['id']!r}: `allowed` must be true or false")
         out.append(Source(e["id"], e["name"], e["country"], e["kind"], e["allowed"], " ".join(str(e["terms"]).split()),
-                          e["terms_url"], e.get("attribution", ""), e.get("options") or {}))
+                          e["terms_url"], e.get("attribution", ""), e.get("options") or {},
+                          publish_frame=e.get("publish_frame", False) is True))
     return out
 
 

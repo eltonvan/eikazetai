@@ -62,7 +62,7 @@ def test_fake_worker_drains_queue(server):
     after = items(base)
     assert len(after) == 6 and all(i["state"] == "processed" for i in after)
     cams = [i for i in after if i["source"] == "webcam"]
-    assert len(cams) == 2 and all("rawUrl" not in i and i["processedUrl"] and len(i["stream"]) > 200 for i in cams)
+    assert len(cams) == 2 and all(i["rawUrl"] and i["credit"] == "[fake camera]" and i["processedUrl"] and len(i["stream"]) > 200 for i in cams)
     # processed images are really served
     for i in after:
         body = urllib.request.urlopen(base + i["processedUrl"]).read()

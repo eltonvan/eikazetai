@@ -12,6 +12,8 @@ export interface Item {
   stream?: string;
   /** English rendering of the stream, when it is in another language. */
   translation?: string;
+  /** Attribution for the original still of a webcam item (shown with the original picture). */
+  credit?: string;
   /** Whispered reading of the stream (OGG), and its language code; present when the worker produced one. */
   audioUrl?: string;
   lang?: string;

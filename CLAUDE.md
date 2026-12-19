@@ -17,7 +17,7 @@ Read `docs/PIPELINE.md` (the full spec) before changing anything. Kickoff instru
 ## Rules
 - Never commit secrets. Everything configurable via `.env`; keep `.env.example` current.
 - 8 GB VRAM: models run strictly one at a time. Unload (Ollama `keep_alive: 0`, ComfyUI `/free`) between stages.
-- Privacy: webcam frames are held in memory only, never written to disk or published; only invented text is kept.
+- Privacy: webcam frames are held in memory only and never written to disk by the worker. Owner decision 2026-12-19: a source in `worker/sources.yaml` with `publish_frame: true` also uploads its original still (max 768 px, credited) to be shown as "original" next to the reflected image; sources without the flag publish only invented text.
   Only use camera sources listed in `worker/sources.yaml` with their terms noted. No unsecured/private cameras.
   Stories about people are explicitly fiction; never attempt to identify anyone.
 - Passwords: server-side only, hashed, rate-limited. The browser bundle must never contain a secret.

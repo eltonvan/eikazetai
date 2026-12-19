@@ -38,6 +38,7 @@ export class ItemPanel {
   private meta = document.getElementById('panel-meta')!;
   private stream = document.getElementById('panel-stream')!;
   private translation = document.getElementById('panel-translation') as HTMLElement;
+  private credit = document.getElementById('panel-credit') as HTMLElement;
   private tabs = [...this.root.querySelectorAll<HTMLButtonElement>('.tabs button[data-k]')];
   private listen = document.getElementById('panel-listen') as HTMLButtonElement;
   private item: Item | null = null;
@@ -79,6 +80,7 @@ export class ItemPanel {
   private show(k: 'raw' | 'processed') {
     const it = this.item!;
     this.tabs.forEach((t) => t.classList.toggle('on', t.dataset.k === k));
+    this.credit.textContent = k === 'raw' ? (it.credit ?? '') : '';
     this.img.alt = `${k === 'raw' ? 'original' : 'reflected'} picture #${it.id}`;
     this.img.src = (k === 'raw' ? it.rawUrl : it.processedUrl) ?? it.rawUrl ?? it.processedUrl ?? this.fromTexture(it);
   }

@@ -114,6 +114,8 @@ def rig(tmp_path, cam, **over):
             allowed: {str(over.pop('allowed', True)).lower()}
             terms: fake
             terms_url: https://example.test/terms
+            attribution: "Source: Fake FI, CC BY"
+            publish_frame: {str(over.pop('publish', False)).lower()}
             options: {{api_base: "{cam.url}", image_base: "{cam.url}", user_header: test}}
         """))
     cfg = Config(server_url="x", token="t", poll_seconds=1, heartbeat_seconds=60, ollama_url=o.url, comfy_url=c.url,
@@ -171,3 +173,22 @@ def test_frame_is_never_written_to_disk_or_given_to_the_image_model(tmp_path, ca
         png = blob[blob.index(b"\x89PNG"):]                       # strip the multipart envelope
         m = ImageStat.Stat(Image.open(io.BytesIO(png)).convert("RGB")).mean
         assert not (m[0] > 200 and m[1] < 60 and m[2] > 200), f"init image looks like the magenta frame: {m}"
+
+
+# ---- owner decision: a source may publish its original still (before/after) ----
+def test_publish_frame_uploads_the_still_with_credit_and_feeds_it_to_the_image_model(tmp_path, cam):
+    o, c, cfg = rig(tmp_path, cam, publish=True)
+    res = RealPipeline(cfg).run(1, "webcam", None)
+    assert res.credit == "Source: Fake FI, CC BY"
+    still = Image.open(io.BytesIO(res.original)).convert("RGB")
+    m = ImageStat.Stat(still).mean
+    assert max(still.size) <= 768 and m[0] > 200 and m[1] < 60 and m[2] > 200, f"original is not the camera frame: {m}"
+    png = c.upload_blobs[0][c.upload_blobs[0].index(b"\x89PNG"):]                      # the first init image is now the still
+    mi = ImageStat.Stat(Image.open(io.BytesIO(png)).convert("RGB")).mean
+    assert mi[0] > 150 and mi[1] < 100, f"image model did not start from the still: {mi}"
+
+
+def test_unpublished_source_has_no_original(tmp_path, cam):
+    o, c, cfg = rig(tmp_path, cam)
+    res = RealPipeline(cfg).run(1, "webcam", None)
+    assert res.original is None and res.credit is None

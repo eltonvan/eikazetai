@@ -12,3 +12,6 @@ The voices are shifted and turned into whispers by our own signal processing.
 Ambience recordings (Pixabay): aatreya_v, cliffordjohnson, liecio, dragon-studio.
 
 Traffic-camera sources used by the worker are listed with their terms in worker/sources.yaml.
+Camera stills shown as "original" next to a reflected picture:
+  Source: Fintraffic / Digitraffic, licence CC BY 4.0
+  Camera data: California Department of Transportation (Caltrans) CWWP2

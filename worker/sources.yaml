@@ -1,7 +1,9 @@
 # Webcam sources the worker may use. RULES (CLAUDE.md): only sources listed here, with their terms noted; `allowed: false`
 # means never contacted. No unsecured/private cameras (Insecam/Shodan-style). No YouTube frame grabbing.
-# A frame is fetched into memory, described by the vision model, and discarded. Only invented text is kept, and the image
-# model never sees the frame (see docs/PIPELINE.md §3.2). Terms were read/verified on 2026-12-18.
+# A frame is fetched into memory (never written to disk by the worker) and described by the vision model. Owner decision
+# 2026-12-19: sources with `publish_frame: true` also upload the original still (max 768 px, with the source's attribution)
+# so the site can show original vs reflected; the image model then starts from that still. Without the flag the old rule
+# holds: only invented text and a noise-derived image leave the worker. Terms were read/verified on 2026-12-18.
 sources:
   - id: digitraffic-fi
     name: Fintraffic Digitraffic road weather cameras (Finland)
@@ -12,8 +14,10 @@ sources:
       Open data under Creative Commons 4.0 BY: may be distributed, remixed and built upon, even commercially, as long as the
       source is credited ("Source: Fintraffic / Digitraffic, licence CC BY 4.0"). Weather camera images are limited to
       6000 requests / 5 min per IP; clients should send a Digitraffic-User header. Images can show vehicles/registration plates
-      (their privacy policy says so): we never store, republish or transcribe frames.
+      (their privacy policy says so): we never transcribe or read out plates. Republishing is allowed by the licence with
+      the credit below; the still is shown at reduced size (max 768 px).
     terms_url: https://www.digitraffic.fi/en/terms-of-service/
+    publish_frame: true
     attribution: "Source: Fintraffic / Digitraffic, licence CC BY 4.0"
     options:
       api_base: https://tie.digitraffic.fi
@@ -29,9 +33,11 @@ sources:
       Published by the California Department of Transportation on its Commercial Wholesale Web Portal (CWWP2) "in common data
       formats for download"; no key or account. No separate open-data licence is stated on the portal; the Caltrans Conditions
       of Use describe the sites as "a public service". Unlike Digitraffic there is no explicit CC licence, so we stay
-      conservative: one still at a time, politely (>= 2 s apart), in memory only, never stored, republished or credited as image
-      content; only invented text and a noise-derived image leave the worker. Frames can show vehicles/plates: never transcribed.
+      conservative about fetching: one still at a time, politely (>= 2 s apart). OWNER DECISION 2026-12-19: show the original
+      still next to the reflected image anyway (reduced to 768 px, credited). This is the owner's call on unclear terms: set
+      publish_frame to false to go back to text and noise-derived image only. Frames can show vehicles/plates: never transcribed.
     terms_url: https://dot.ca.gov/conditions-of-use
+    publish_frame: true
     attribution: "Camera data: California Department of Transportation (Caltrans) CWWP2"
     options:
       base: https://cwwp2.dot.ca.gov

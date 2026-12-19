@@ -12,6 +12,7 @@ export interface ApiItem {
   processedUrl?: string;
   stream?: string;
   translation?: string;
+  credit?: string;
   audioUrl?: string;
   lang?: string;
   createdAt: number;
@@ -25,8 +26,8 @@ export class NoServer extends Error {}
 
 /**
  * Items from the Django server. The tree shows each item's raw picture; when the artist presents a processed
- * item, the screen crossfades raw -> processed (and the stream goes to the wall). Webcam-origin items have no
- * raw image, so they are grown directly as their processed image.
+ * item, the screen crossfades raw -> processed (and the stream goes to the wall). Webcam-origin items also have
+ * their original still when the source allows it (otherwise they are grown directly as the processed image).
  * Offline-safe: metadata is cached in localStorage; if the server dies mid-session everything already loaded
  * keeps working and SSE reconnects by itself.
  */
@@ -73,7 +74,7 @@ export class HttpSource implements ItemSource {
     const showing = a.rawUrl ? 'raw' : 'processed';
     const url = (showing === 'raw' ? a.rawUrl : a.processedUrl)!;
     const texture = await this.tex(url, a.aspect, a.id);
-    const item: Item = { id: a.id, texture, aspect: a.aspect, caption: `#${a.id}`, stream: a.stream, translation: a.translation, lang: a.lang, ...this.urls(a), source: a.source };
+    const item: Item = { id: a.id, texture, aspect: a.aspect, caption: `#${a.id}`, stream: a.stream, translation: a.translation, credit: a.credit, lang: a.lang, ...this.urls(a), source: a.source };
     this.entries.set(a.id, { api: a, item, showing });
     return item;
   }
@@ -113,7 +114,7 @@ export class HttpSource implements ItemSource {
   private async ingest(a: ApiItem) {
     const known = this.entries.get(a.id);
     if (known) {                       // existing item got processed: remember it for its next presentation
-      known.api = a; known.item.stream = a.stream; known.item.translation = a.translation; known.item.lang = a.lang; Object.assign(known.item, this.urls(a));
+      known.api = a; known.item.stream = a.stream; known.item.translation = a.translation; known.item.credit = a.credit; known.item.lang = a.lang; Object.assign(known.item, this.urls(a));
       return;
     }
     const item = await this.build(a);

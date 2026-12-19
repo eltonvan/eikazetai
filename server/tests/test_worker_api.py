@@ -182,3 +182,20 @@ def test_complete_with_translation_is_public_and_optional(client):
     job2 = post_claim(client).json()
     client.post("/api/worker/complete", {"id": it2.id, "token": job2["token"], "stream": "s", "image": jpg()}, **AUTH)
     assert "translation" not in next(p for p in client.get("/api/items").json() if p["id"] == it2.id)
+
+
+def test_webcam_complete_publishes_original_with_credit_and_telegram_ignores_it(client):
+    from gallery import services
+    cam = services.add_webcam_job()
+    job = post_claim(client).json()
+    assert job["id"] == cam.id
+    r = client.post("/api/worker/complete", {"id": cam.id, "token": job["token"], "stream": "s", "image": jpg(), "original": jpg(),
+                                              "credit": "Source: Example, CC BY 4.0"}, **AUTH)
+    assert r.status_code == 200
+    pub = next(p for p in client.get("/api/items").json() if p["id"] == cam.id)
+    assert pub["rawUrl"].startswith("/media/") and pub["credit"] == "Source: Example, CC BY 4.0"
+    assert client.get(pub["rawUrl"]).status_code == 200
+    it = queued_item()
+    job = post_claim(client).json()
+    client.post("/api/worker/complete", {"id": it.id, "token": job["token"], "stream": "s", "image": jpg(), "original": jpg(), "credit": "x"}, **AUTH)
+    assert Item.objects.get(id=it.id).credit is None                     # a photo's original is its own raw file

@@ -169,7 +169,7 @@ class RealPipeline:
     def manipulate(self, kind: str, raw: bytes | None, stream: str, seed: int) -> Image.Image:
         if raw is not None:
             base = Image.open(io.BytesIO(raw)).convert("RGB")
-        else:     # webcam item: the image model never sees a camera frame, only neutral noise + the text
+        else:     # webcam item whose source is not published: the image model never sees the frame, only neutral noise + the text
             base = _noise_base(random.Random(seed), (self.cfg.comfy_size, int(self.cfg.comfy_size * 0.75)))
         if self.comfy is None:
             return _hallucinate(base, random.Random(seed))        # IMAGE_STAGE=fake
@@ -203,11 +203,14 @@ class RealPipeline:
 
         self.ollama.wait_unloaded()                         # start from an empty GPU
         source_note = ""
+        original = credit = None                            # webcam still to publish (only for sources with publish_frame)
         if kind == "image":
             description = self.describe(raw)
         elif self.frames is not None:
             frame = self.frames.grab()                       # in memory only; this local is the frame's only reference
             source_note = f" [webcam: {frame.source.id} / {frame.label}]"
+            if frame.source.publish_frame:
+                original, credit = prep_for_vision(frame.data, 768), (frame.source.attribution or None)
             description = self.describe(None, frame)
             del frame
         elif self.cfg.webcam_fallback_invent:
@@ -226,7 +229,7 @@ class RealPipeline:
             self._unload(self.cfg.text_model)
         mark("stream")
         mindmod.save(mind, self.cfg.mind_path)              # only after the whole text stage succeeded
-        img = self.manipulate(kind, raw if kind == "image" else None, stream, job_id * 1000)
+        img = self.manipulate(kind, raw if kind == "image" else original, stream, job_id * 1000)
         mark("manipulate")
         img.thumbnail((768, 768), Image.Resampling.LANCZOS)
         buf = io.BytesIO(); img.save(buf, "JPEG", quality=85)
@@ -235,4 +238,4 @@ class RealPipeline:
             mark("voice")
         return Result(description + source_note, stream, buf.getvalue(), T,
                       audio=audio, lang=persona.lang if audio else None, voice=persona.id if audio else None,
-                      translation=translation)   # camera label is audit info, not story material
+                      translation=translation, original=original, credit=credit)   # camera label is audit info, not story material

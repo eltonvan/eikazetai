@@ -39,13 +39,16 @@ class FakePipeline:
 
     def run(self, job_id: int, kind: str, raw: bytes | None) -> Result:
         rng = random.Random(job_id)
+        original = credit = None
         if kind == "image" and raw is not None:
             src = Image.open(io.BytesIO(raw)).convert("RGB")
             src.thumbnail((768, 768))
             desc = f"[fake description] picture {src.width}x{src.height}"
             out = _hallucinate(src, rng)
-        else:  # webcam: never touches a camera frame; image derives from nothing but noise
-            out = _hallucinate(_noise_base(rng, rng.choice([(512, 384), (384, 512), (512, 512)])), rng)
+        else:  # webcam: fake camera still = noise, published like a real source with publish_frame
+            base = _noise_base(rng, rng.choice([(512, 384), (384, 512), (512, 512)]))
+            ob = io.BytesIO(); base.save(ob, "JPEG", quality=85); original, credit = ob.getvalue(), "[fake camera]"
+            out = _hallucinate(base, rng)
             desc = "[fake description] an invented street scene"
         buf = io.BytesIO()
         out.save(buf, "JPEG", quality=85)
@@ -59,4 +62,5 @@ class FakePipeline:
                     translation = "[fake translation] " + stream
         except Exception as e:
             print(f"fake voice skipped: {e}")
-        return Result(desc, stream, buf.getvalue(), audio=audio, lang=lang, voice=voice, translation=translation)
+        return Result(desc, stream, buf.getvalue(), audio=audio, lang=lang, voice=voice, translation=translation,
+                      original=original, credit=credit)

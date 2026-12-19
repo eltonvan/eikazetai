@@ -13,10 +13,11 @@ Failed jobs go back to `queued` after a timeout (lease expiry), max 3 attempts, 
 1. **Telegram** (owner images). Bot accepts messages only from `TELEGRAM_OWNER_ID`. Photo → download largest size →
    store → item `new` → auto-`queued`. Commands: `/status`, `/generate N` (queue N webcam jobs), `/requeue <id>`.
 2. **Public webcams** (worker-side). `worker/sources.yaml` lists cameras: name, country, url/api, terms note,
-   `allowed: true`. A webcam job grabs ONE frame, holds it in memory, runs captioning, discards it. The stored item for
-   a webcam job has NO raw image — only the stream text and the manipulated image, which is generated from the
-   *text* (txt2img/or img2img from a neutral noise/blurred base) — never from the camera frame itself. (Decision:
-   avoids republishing third-party frames. Revisit only with the owner.)
+   `allowed: true`. A webcam job grabs ONE frame, holds it in memory (the worker never writes it to disk) and runs
+   captioning. Owner decision 2026-12-19: for sources with `publish_frame: true` the still (max 768 px) is uploaded with
+   the source's attribution and shown as the "original" next to the "reflected" image, and the image model starts
+   from that still (img2img), like a Telegram photo. Sources without the flag keep the old behaviour: no original,
+   image generated from noise + the text.
    Never use unsecured/private cams (Insecam/Shodan-style). Respect each source's terms; YouTube frame-grabbing is off.
 
 ## 3b. Generation gate

@@ -9,6 +9,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from . import media, services
+from .models import Item
 
 MAX_STREAM = 20_000
 MAX_DESC = 8_000
@@ -84,6 +85,10 @@ def complete(request):
     translation = (request.POST.get("translation") or "").strip()[:MAX_TRANSLATION] or None
     lang = (request.POST.get("lang") or "").strip()[:12] or None
     voice = (request.POST.get("voice") or "").strip()[:60] or None
+    original = request.FILES.get("original")
+    if original is not None and not Item.objects.filter(id=item_id, source=Item.Source.WEBCAM).exists():
+        original = None                                  # only webcam jobs have a still to publish
+    credit = (request.POST.get("credit") or "").strip()[:200] or None
     audio = request.FILES.get("audio")
     if audio is not None and audio.size > media.MAX_AUDIO_BYTES:
         return JsonResponse({"error": "audio too large"}, status=413)
@@ -91,16 +96,26 @@ def complete(request):
         name, aspect = media.save_image(f.read(), 768)
     except media.MediaError:
         return JsonResponse({"error": "image not decodable"}, status=400)
+    raw_name = None
+    if original is not None:
+        if original.size > settings.MAX_UPLOAD_BYTES:
+            media.remove(name)
+            return JsonResponse({"error": "too large"}, status=413)
+        try:
+            raw_name, _ = media.save_image(original.read(), 768)
+        except media.MediaError:
+            media.remove(name)
+            return JsonResponse({"error": "original not decodable"}, status=400)
     audio_name = None
     if audio is not None:
         try:
             audio_name = media.save_audio(audio.read())
         except media.MediaError:
-            media.remove(name)
+            media.remove(name); media.remove(raw_name)
             return JsonResponse({"error": "audio must be an ogg file"}, status=400)
     if not services.complete(item_id, token, stream=stream, description=desc, processed_file=name, aspect=aspect,
-                             audio_file=audio_name, lang=lang, voice=voice, translation=translation):
-        media.remove(name); media.remove(audio_name)
+                             audio_file=audio_name, lang=lang, voice=voice, translation=translation, raw_file=raw_name, credit=credit):
+        media.remove(name); media.remove(audio_name); media.remove(raw_name)
         return JsonResponse({"error": "lease lost"}, status=409)
     return JsonResponse({"ok": True})
 

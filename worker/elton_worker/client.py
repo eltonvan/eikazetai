@@ -44,11 +44,16 @@ class ServerClient:
         r.raise_for_status()
 
     def complete(self, job: Job, stream: str, description: str, jpeg: bytes, audio: bytes | None = None,
-                 lang: str | None = None, voice: str | None = None, translation: str | None = None) -> None:
+                 lang: str | None = None, voice: str | None = None, translation: str | None = None,
+                 original: bytes | None = None, credit: str | None = None) -> None:
         data = {"id": job.id, "token": job.token, "stream": stream, "description": description}
         if translation:
             data["translation"] = translation
+        if original:
+            data["credit"] = credit or ""
         files = {"image": ("result.jpg", jpeg, "image/jpeg")}
+        if original:
+            files["original"] = ("original.jpg", original, "image/jpeg")
         if audio:
             files["audio"] = ("voice.ogg", audio, "audio/ogg")
             data.update(lang=lang or "", voice=voice or "")

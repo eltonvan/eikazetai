@@ -29,7 +29,7 @@ Each phase: typecheck + tests + build, then a commit.
   Django ORM + migrations, Pillow for images, WhiteNoise for the built frontend, argon2 via Django hashers,
   pytest-django. Plain Django views (no DRF — the API is tiny). Telegram: python-telegram-bot, run inside the ASGI
   process (see event-bus note). Dev venv with `uv`; Docker image pins Python 3.12+.
-- **[D] Webcam item rule** (from the spec): webcam-origin items have no raw image, so `rawUrl` is absent and `source='webcam'`.
+- **[D] Webcam item rule** (from the spec): webcam-origin items have no raw image, so `rawUrl` is absent and `source='webcam'`. **Changed 2026-12-19 (owner):** sources with `publish_frame: true` upload their original still (768 px, credited); such items get `rawUrl` + `credit`, and the reflected image is made from the still.
 - **[D] Item ids** are integers (the frontend `Item.id` is a number).
 - **[D] Public API contract** adds `source` (`telegram|webcam|seed`) to the spec's fields; harmless extra.
 - **[D] Media filenames** are random (`crypto.randomUUID`), never user-supplied; `/media` served by a path-safe static handler.
