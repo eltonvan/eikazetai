@@ -1,0 +1,59 @@
+# The home GPU PC: setup, status, known problems (as of 2026-12-19)
+
+Written as a hand-over for the monitoring project. No secrets in this file.
+
+## 1. What the machine is
+- Windows PC, hostname `eitanswinpc`, laptop-class **RTX 4060 Laptop, 8 GB VRAM**, driver 576.40 (CUDA 12.9 max), 47 GB RAM, C: 1.9 TB (842 GB free).
+- It is also the owner's personal machine (other models and tools live on it: Wan2GP under `C:\Users\eitan\visual`, many Ollama models). The worker is a guest and may find the GPU busy.
+- Reached over **Tailscale**: tailnet `tail6d1193.ts.net`. Windows Tailscale IP `100.86.131.95`, DNS `eitans-win-pc.tail6d1193.ts.net`. There is no Tailscale inside WSL; WSL shares the Windows network (see 2).
+
+## 2. Layers
+1. **Windows**: runs Tailscale and **Ollama** (v0.40.21). Ollama listens so that it answers on `localhost:11434` (also from WSL) and on `http://eitans-win-pc.tail6d1193.ts.net:11434`. Models present: minicpm-v (used, vision), qwen2.5:7b (used, text), plus qwen2.5:3b, bge-m3, llava, llama3.2-vision, qwen3-coder:30b, qwen2.5-coder:14b, qwen3:1.7b (not used by us).
+2. **WSL2, Ubuntu 24.04**, kernel 6.18 (microsoft-standard-WSL2). `.wslconfig`: `memory=48GB`, `networkingMode=mirrored`, `autoProxy=true`. `/etc/wsl.conf`: `systemd=true`. Mirrored mode means WSL has the same addresses as Windows (eth0 = the Tailscale IP, eth1 = LAN 192.168.5.213) and shares loopback.
+   - **sshd listens inside WSL on port 2222** (`0.0.0.0` and `::`). From the Mac: `ssh win-server` (HostName 100.86.131.95, Port 2222, User eitan, key `~/.ssh/id_ed25519`) lands directly in WSL, not in Windows. Windows itself is not reachable by SSH from my side; `powershell.exe` is not on the WSL PATH, and `wsl.exe` printed nothing when called.
+   - The user has **no passwordless sudo** in WSL. Only user-level systemd units are possible. `loginctl enable-linger eitan` is set (works without sudo), so user services run from boot without a login.
+3. **Services inside WSL (systemd, user units in `~/.config/systemd/user/`)**:
+   - `comfyui.service`: `~/ComfyUI/.venv/bin/python main.py --listen 127.0.0.1 --port 8188`. ComfyUI 0.49.0, torch 2.14.1+cu126, checkpoint `models/checkpoints/v1-5-pruned-emaonly.safetensors`. Restart=always, RestartSec=10. **Bound to 127.0.0.1 only**, so it is not reachable over Tailscale: it can only be probed from inside the PC.
+   - `elton-worker.service`: `~/elton/worker/.venv/bin/python -m elton_worker`, `Wants/After=comfyui`, a 20 s start delay, Restart=always, RestartSec=30. Config in `~/elton/worker/.env` (chmod 600; holds `WORKER_TOKEN`, `SERVER_URL`, `OLLAMA_URL`, `COMFY_URL`, `IMAGE_STAGE=comfy`, `VOICE_STAGE=piper`, `VOICES_DIR=data/voices`).
+   - Logs: `journalctl --user -u elton-worker -f` (and `-u comfyui`). The old `~/comfy_run.log` is from the manual start and is stale.
+   - Restart: `systemctl --user restart elton-worker`. Preflight: `cd ~/elton/worker && .venv/bin/python -m elton_worker --check`.
+
+## 3. What the worker does (so you know what "healthy" means)
+- Polls `http://mac-server.tail6d1193.ts.net:8787/api/worker/claim` (mac-server Tailscale IP `100.126.41.46`; bearer token). If nothing is queued it asks for an automatic webcam story at most every 20 minutes (`WEBCAM_AUTO_MINUTES`, server side).
+- One job at a time, models strictly one after another on the 8 GB GPU: describe (Ollama minicpm-v, unloaded) -> stream of consciousness (Ollama qwen2.5:7b, plus an English translation when the story is not English, unloaded) -> ComfyUI img2img passes (about 4 s each, 3-6 passes; ComfyUI `/free` afterwards) -> voice (Piper on CPU) -> `POST /api/worker/complete`.
+- Measured on 2026-12-19 (6 jobs, 0 failures): 50-120 s per job (first one slowest, models loading); describe 11-50 s, stream about 17 s, manipulate 23-28 s, voice 8-10 s. GPU memory: 182 MiB idle, about 2.5 GB peak. Idle usage: GPU 0 %, 40 C, RAM 2.9 GB, load 0.3.
+- Leases: a claimed job has a 15 minute lease, heartbeats extend it, a job is retried up to 3 times then marked failed. The server records `WorkerStatus.last_seen` and `last_info` on every worker call.
+- Worker state on disk: `~/elton/worker/data/mind.md` (the "mind" memory between stories) and `data/voices/` (Piper models). Not backed up.
+
+## 4. Status today
+- Everything above is running and was verified: preflight all OK, 6 jobs completed and published, then services installed; job 7 (an automatic webcam story) started right after the service start and was progressing normally.
+- Worker code on the PC is synced from git (`git archive HEAD worker | ssh win-server 'tar -x -C ~/elton'`; there is no git checkout on the PC, so every code change needs this manual sync, then a service restart).
+
+## 5. Problems, risks and unknowns (honest list)
+1. **Boot behaviour is untested.** Nothing proves WSL starts when Windows boots. sshd on 2222 inside WSL suggests something already keeps WSL alive (the owner set that up; I don't know how). If the PC reboots and the services don't return, add a Windows Task Scheduler task at startup running `wsl.exe -d Ubuntu --exec sleep infinity`. Monitoring must treat "PC reboots" as a case to test.
+2. **Windows sleep/hibernate/lid/updates are unchecked.** A laptop-class machine on the wrong power plan will sleep and silently stop the worker. Windows Update restarts will do the same.
+3. **Windows-side processes are invisible to me.** Ollama and Tailscale run on Windows; I don't know how they autostart or whether they survive logoff. If Windows Tailscale is down, the worker cannot reach the server and the PC is unreachable for SSH too. Ollama going down shows as the worker failing jobs (3 attempts each).
+4. **The GPU is shared with the owner's other work.** The worker expects an empty GPU (`wait_unloaded`) and raises if another Ollama model is resident; a game or Wan2GP using VRAM will make jobs fail or crawl. Failures are retried, then marked failed on the server.
+5. **ComfyUI is not reachable remotely** (bound to 127.0.0.1 on purpose). A remote probe can't see it; a probe must run on the PC (a push heartbeat, an agent, or a check script run via the existing SSH).
+6. **System metrics are WSL's view.** CPU and RAM inside WSL are capped by `.wslconfig` (48 GB) and don't show Windows-wide load. For true host metrics you'd need a Windows agent (e.g. windows_exporter or a Beszel Windows agent). GPU metrics do work in WSL: `/usr/lib/wsl/lib/nvidia-smi` (it is not on PATH).
+7. **PyTorch is cu126 with a CUDA 12.9 driver.** ComfyUI prints "Performance will be terrible with PyTorch CUDA versions below 13.0". Measured speed is fine (about 4 s per pass); it is only a warning. A newer build needs a driver update.
+8. **No sudo, so no system-wide services and no package installs** from my side. An `apt` install or a Windows-level change needs the owner at the keyboard.
+9. **No server-side visibility yet.** `/api/health` returns only `{"ok": true}`. The server knows `WorkerStatus` (last_seen, last_info) and the queue, but doesn't expose them. Proposed: extend health with queue depth, oldest queued item age, worker last-seen, last failure. The admin page (not usable yet: `ADMIN_PASSWORD_HASH` is empty) shows some of this.
+10. **Deploys are manual** (git archive + ssh) for both the PC and mac-server. A version mismatch between them is possible; there is no version endpoint.
+11. **Offsite backup does not exist** for the server data (a local backup container only) or the PC's `mind.md`.
+
+## 6. Useful probes for monitoring
+| What | How | From where |
+|---|---|---|
+| Public site | `GET https://elton.duoplay.ing/api/health` -> `{"ok": true}` | anywhere |
+| Server (internal) | `GET http://mac-server.tail6d1193.ts.net:8787/api/health` | tailnet |
+| Ollama up / version | `GET http://eitans-win-pc.tail6d1193.ts.net:11434/api/version` | tailnet |
+| Ollama loaded models (VRAM held) | `GET .../api/ps` (empty between jobs) | tailnet |
+| ComfyUI | `GET http://127.0.0.1:8188/system_stats` | on the PC only |
+| GPU | `/usr/lib/wsl/lib/nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader` | on the PC |
+| Worker alive | `systemctl --user is-active elton-worker comfyui`; or the server's `WorkerStatus.last_seen` | PC / server |
+| Worker heartbeat (proposed) | the worker pings a monitoring push URL after each poll cycle; alert if silent for N minutes | PC -> monitor |
+
+## 7. The other host: mac-server (for context)
+- Ubuntu home server with Docker, Tailscale IP `100.126.41.46`. eikázetai runs from `~/elton/deploy` as three compose services: `server` (Django/uvicorn, port 8787 bound to the Tailscale IP, SQLite in a volume), `bot` (Telegram long polling), `backup`. The public URL goes through an existing Cloudflare tunnel container that routes `elton.duoplay.ing` to `100.126.41.46:8787`.
+- Other containers there belong to other projects and must not be touched: shifteroo, streak, obsidian-couchdb, lodge, sandbox, cloudflare-tunnel, rapidocr, n8n.
