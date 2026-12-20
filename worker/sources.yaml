@@ -18,6 +18,8 @@ sources:
       the credit below; the still is shown at reduced size (max 768 px).
     terms_url: https://www.digitraffic.fi/en/terms-of-service/
     publish_frame: true
+    weight: 1                # roads: kept rare (owner, 2026-12-20: too many road pictures)
+    describe_as: road weather
     attribution: "Source: Fintraffic / Digitraffic, licence CC BY 4.0"
     options:
       api_base: https://tie.digitraffic.fi
@@ -38,10 +40,52 @@ sources:
       publish_frame to false to go back to text and noise-derived image only. Frames can show vehicles/plates: never transcribed.
     terms_url: https://dot.ca.gov/conditions-of-use
     publish_frame: true
+    weight: 1
     attribution: "Camera data: California Department of Transportation (Caltrans) CWWP2"
     options:
       base: https://cwwp2.dot.ca.gov
       districts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+
+  - id: tfl-jamcam-london
+    name: Transport for London JamCams, central London streets and squares (Open Data)
+    country: GB-LON
+    kind: tfl_jamcam
+    allowed: true            # TfL open data, no key needed at this rate. Owner may switch this off at any time.
+    terms: >
+      TfL lists "Live traffic camera images (CCTV)" in its free open data (Transport Data Service), to be credited as
+      "Powered by TfL Open Data". CAVEAT: the TfL licence page is rendered by JavaScript and could not be read from here, so
+      the exact licence wording for the camera images is NOT verified: read it at the terms_url before keeping this on.
+      Only central places where people walk are used (name filter below); fetched politely (>= 2 s apart) from TfL's own
+      image bucket. Images show crowds at 352x288 px; nobody is identified or named.
+    terms_url: https://tfl.gov.uk/corporate/terms-and-conditions/transport-data-service
+    publish_frame: true
+    weight: 3                # streets where people walk: the favourite
+    describe_as: busy city street
+    attribution: "Powered by TfL Open Data (Transport for London JamCams)"
+    options:
+      api_url: https://api.tfl.gov.uk/Place/Type/JamCam
+      image_base: https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/
+      place: London, England
+      name_regex: "Piccadilly Circus|Trafalgar Square|Marble Arch|Oxford St|Regent St|Charing Cross Rd|Camden High St|Shoreditch High St|Borough High St|Shaftesbury Ave|Strand/|Waterloo Bridge|Westminster Bridge|Tower Bridge|Victoria St|Elephant & Castle"
+
+  - id: oulu-kauppatori
+    name: City of Oulu, market square webcam (Kauppatori), Finland
+    country: FI
+    kind: url_list
+    allowed: true            # published openly on the city's own website, updated every minute. Owner may switch this off at any time.
+    terms: >
+      The City of Oulu publishes this webcam on ouka.fi/en/pictures-oulu/webcam. No licence or reuse terms are stated on
+      the page. Fetched politely (>= 2 s apart), one still at a time. Because no reuse terms exist, publish_frame is OFF:
+      only the invented text and a noise-derived image leave the worker. Set it to true if you decide to show the still.
+    terms_url: https://www.ouka.fi/en/pictures-oulu/webcam
+    publish_frame: false
+    weight: 1
+    describe_as: town square
+    attribution: "Webcam: City of Oulu"
+    options:
+      urls: ["https://kamerat.oulunkaupunki.fi/Kauppatori/picture1.jpg"]
+      label: Oulu market square
+      place: Oulu market square, Finland
 
   - id: sg-lta-traffic
     name: LTA Traffic Images via data.gov.sg (Singapore expressways)

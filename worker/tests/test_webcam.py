@@ -192,3 +192,57 @@ def test_unpublished_source_has_no_original(tmp_path, cam):
     o, c, cfg = rig(tmp_path, cam)
     res = RealPipeline(cfg).run(1, "webcam", None)
     assert res.original is None and res.credit is None
+
+
+# ---- placeholders, weights, new source kinds ----
+def test_placeholder_description_is_detected():
+    from elton_worker.real import is_placeholder
+    assert is_placeholder("NO_SCENE") and is_placeholder("no_scene.") and is_placeholder("The image shows the words 'Temporarily Unavailable' on white.")
+    assert not is_placeholder("A snowy road at dusk with two cars and a lamp post.")
+
+
+def test_unavailable_camera_is_skipped_and_another_frame_is_used(tmp_path, cam):
+    o, c, cfg = rig(tmp_path, cam)
+    answers = iter(["The picture only says Temporarily Unavailable in blue letters.", "A wet road at night with one truck and falling snow."])
+    real = o.handle
+    def handle(h, method, path, d):
+        if path == "/api/generate" and d.get("images"):
+            o.loaded.add(d["model"]); o.calls.append(d); o.events.append(("ollama.generate", d["model"], "text"))
+            return h._send({"response": next(answers)})
+        return real(h, method, path, d)
+    o.handle = handle
+    res = RealPipeline(cfg).run(1, "webcam", None)
+    assert sum(1 for d in o.calls if d.get("images")) == 2             # the placeholder cost one extra look, then a real scene
+    assert res.description.startswith("A wet road") and "Unavailable" not in res.description
+
+
+def test_source_weights_change_how_often_a_source_is_picked(cam):
+    a, b = src(cam, "a"), src(cam, "b")
+    from dataclasses import replace
+    fs = FrameSource([replace(a, weight=1), replace(b, weight=3)], rng=random.Random(1))
+    picks = [fs.rng.choices(fs.sources, weights=[x.weight for x in fs.sources])[0].id for _ in range(2000)]
+    assert 0.70 < picks.count("b") / 2000 < 0.80
+
+
+def test_tfl_listing_filters_by_name_and_host_and_availability(cam):
+    import json as _j
+    listing = [{"commonName": n, "additionalProperties": [{"key": "imageUrl", "value": u}, {"key": "available", "value": av}]}
+               for n, u, av in [("Piccadilly Circus", "https://img.example/a.jpg", "true"), ("Trafalgar Square", "https://img.example/b.jpg", "false"),
+                                ("A406 Billet Upass E", "https://img.example/c.jpg", "true"), ("Oxford St/Vere St", "https://evil.example/d.jpg", "true")]]
+    class S:
+        headers: dict = {}
+        def get(self, url, **k):
+            class R:
+                def raise_for_status(self): pass
+                def json(self): return listing
+            return R()
+    s = Source("tfl", "TfL", "GB-LON", "tfl_jamcam", True, "t", "https://example.test", "x",
+               {"api_url": "https://api.example/jam", "image_base": "https://img.example/", "name_regex": "Piccadilly|Trafalgar|Oxford St"})
+    fs = FrameSource([s], session=S())
+    assert fs.cameras(s) == [("https://img.example/a.jpg", "Piccadilly Circus")]      # unavailable, off-list and foreign-host cameras dropped
+
+
+def test_real_sources_file_has_street_sources_and_low_road_weights():
+    srcs = {s.id: s for s in load_sources(ROOT / "sources.yaml")}
+    assert srcs["tfl-jamcam-london"].weight > srcs["digitraffic-fi"].weight == srcs["caltrans-cctv"].weight == 1
+    assert srcs["oulu-kauppatori"].allowed and not srcs["oulu-kauppatori"].publish_frame      # no stated reuse terms: not published

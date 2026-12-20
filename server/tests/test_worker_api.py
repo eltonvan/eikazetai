@@ -199,3 +199,38 @@ def test_webcam_complete_publishes_original_with_credit_and_telegram_ignores_it(
     job = post_claim(client).json()
     client.post("/api/worker/complete", {"id": it.id, "token": job["token"], "stream": "s", "image": jpg(), "original": jpg(), "credit": "x"}, **AUTH)
     assert Item.objects.get(id=it.id).credit is None                     # a photo's original is its own raw file
+
+
+def _owner_photo(n):
+    from gallery.models import Item
+    return Item.objects.create(source="telegram", state="processed", aspect=1.0, raw_file=f"owner{n}.jpg", processed_file=f"p{n}.jpg",
+                               stream="s", uploader=42, created_at=timezone.now() - timedelta(days=5, minutes=-n))
+
+
+def test_automatic_jobs_reuse_owner_photos_at_least_half_the_time(client, settings):
+    from gallery.models import Item
+    settings.WEBCAM_AUTO_MINUTES = 20; settings.TELEGRAM_OWNER_ID = 42
+    owner = [_owner_photo(n) for n in range(12)]
+    Item.objects.create(source="telegram", state="processed", aspect=1.0, raw_file="guest.jpg", uploader=99, created_at=timezone.now())
+    for _ in range(40):
+        r = client.post("/api/worker/claim", **AUTH)
+        assert r.status_code == 200
+        Item.objects.filter(state__in=["processing", "queued"]).update(state="processed")
+        Item.objects.update(created_at=timezone.now() - timedelta(minutes=25))
+    auto = list(Item.objects.filter(id__gt=owner[-1].id + 1).order_by("id"))
+    reruns = [i for i in auto if i.rerun_of]
+    assert len(auto) == 40 and len(reruns) >= 20, (len(auto), len(reruns))
+    assert len(reruns) < 40                                                     # webcams still happen
+    pool = {o.id for o in owner[:10]}
+    assert all(i.rerun_of in pool and i.raw_file == f"owner{i.rerun_of - owner[0].id}.jpg" for i in reruns)   # first 10 owner photos only
+    counts = [sum(1 for i in reruns if i.rerun_of == p) for p in pool]
+    assert max(counts) - min(counts) <= 1                                       # spread evenly
+
+
+def test_rerun_is_a_normal_photo_job_and_never_public_about_its_origin(client, settings):
+    settings.WEBCAM_AUTO_MINUTES = 20; settings.TELEGRAM_OWNER_ID = 42
+    _owner_photo(0)
+    r = client.post("/api/worker/claim", **AUTH).json()
+    assert r["kind"] == "image" and r["rawUrl"] == "/media/owner0.jpg"
+    pub = [p for p in client.get("/api/items").json() if p["id"] == r["id"]][0]
+    assert "rerun_of" not in pub and "rerunOf" not in pub

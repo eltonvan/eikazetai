@@ -1,9 +1,11 @@
 """The one place item state changes happen. Bot, worker API and admin all go through here."""
+import random
 import uuid
 from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from .models import Item, WorkerStatus
@@ -92,14 +94,35 @@ def touch_worker(info: str = "") -> None:
     WorkerStatus.objects.update_or_create(pk=1, defaults={"last_seen": timezone.now(), "last_info": info[:200]})
 
 
-def _auto_webcam_job() -> None:
-    """The webcam 'feed': when the worker asks for work and nothing is queued, make a webcam job (at most one per
-    WEBCAM_AUTO_MINUTES). The worker then looks through a public camera and writes a story about it. 0 = off."""
+def _reuse_pool() -> list[Item]:
+    """The owner's first AUTO_REUSE_POOL photos (originals only, shown on the site, still on disk)."""
+    qs = Item.objects.filter(source=Item.Source.TELEGRAM, rerun_of__isnull=True, hidden=False, raw_file__isnull=False)
+    if settings.TELEGRAM_OWNER_ID:
+        qs = qs.filter(uploader__in=[settings.TELEGRAM_OWNER_ID])
+    return list(qs.order_by("id")[:settings.AUTO_REUSE_POOL])
+
+
+def _auto_job() -> None:
+    """The automatic feed: when the worker asks for work and nothing is queued, make one job (at most one per
+    WEBCAM_AUTO_MINUTES; 0 = off). At least AUTO_REUSE_PERCENT of them re-run one of the owner's own photos (a new
+    fruit with a new story, same picture file); the others look through a public camera."""
     minutes = settings.WEBCAM_AUTO_MINUTES
     if minutes <= 0 or Item.objects.filter(state=S.QUEUED).exists():
         return
+    auto = Item.objects.filter(Q(source=Item.Source.WEBCAM) | Q(rerun_of__isnull=False))
     since = timezone.now() - timedelta(minutes=minutes)
-    if not Item.objects.filter(source=Item.Source.WEBCAM, created_at__gte=since).exists():
+    if auto.filter(created_at__gte=since).exists():
+        return
+    pool = _reuse_pool()
+    recent = list(auto.order_by("-id").values_list("rerun_of", flat=True)[:10])
+    reruns = sum(1 for r in recent if r is not None)
+    if pool and reruns * 100 < settings.AUTO_REUSE_PERCENT * (len(recent) + 1):
+        used = dict(Item.objects.filter(rerun_of__in=[p.id for p in pool]).values_list("rerun_of").annotate(n=Count("id")))
+        least = min(used.get(p.id, 0) for p in pool)
+        src = random.choice([p for p in pool if used.get(p.id, 0) == least])      # the one re-run the fewest times
+        Item.objects.create(source=Item.Source.TELEGRAM, state=S.QUEUED, aspect=src.aspect, raw_file=src.raw_file,
+                            rerun_of=src.id, created_at=timezone.now())
+    else:
         add_webcam_job()
 
 
@@ -107,7 +130,7 @@ def _auto_webcam_job() -> None:
 def claim() -> Item | None:
     """Lease the oldest queued item. Compare-and-swap on state so two workers can never get the same job."""
     sweep_leases()
-    _auto_webcam_job()
+    _auto_job()
     for cand in Item.objects.filter(state=S.QUEUED).order_by("id")[:5]:
         token = str(uuid.uuid4())
         n = Item.objects.filter(id=cand.id, state=S.QUEUED).update(

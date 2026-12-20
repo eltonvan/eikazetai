@@ -31,8 +31,12 @@ WEBCAM_PROMPT = (
     "This is a still from a public {kind} camera in {place}. Describe plainly and concretely in 4 to 6 sentences what is "
     "visible: place, weather, light, time of day, the road or scene, and anything happening. Any people or vehicles are "
     "anonymous: never read out or transcribe licence plates, signs with personal names, or guess who anyone is. "
-    "If you are unsure, guess. Guesses are fine."
+    "If you are unsure, guess. Guesses are fine. BUT if the picture is not a real scene and only shows a message or a "
+    "placeholder (for example 'temporarily unavailable', 'no signal', 'camera offline', an error or a blank image), reply with "
+    "exactly NO_SCENE and nothing else."
 )
+NO_SCENE = "NO_SCENE"
+PLACEHOLDER_RE = re.compile(r"temporarily unavailable|image unavailable|not available|unavailable|no signal|camera (?:is )?offline|no image|out of service", re.I)
 INVENT_PROMPT = (
     "Invent a vivid, slightly strange everyday scene as if seen through a window or a street camera: place, weather, "
     "light, two or three anonymous people doing something small. 4 to 6 sentences, plain description, no names."
@@ -57,6 +61,11 @@ MIND_UPDATE = """Here is a thought you just wrote:
 
 Current obsessions: {obsessions}
 Return JSON only: {{"summary": "<one line, max 25 words, what this thought was about; NO character names>", "mood": "<2-4 words>", "obsessions": ["<3 to 5 abstract recurring images or feelings, e.g. 'doors that open onto weather'; NEVER names of characters or places; keep old ones that still fit>"]}}"""
+
+
+def is_placeholder(description: str) -> bool:
+    d = description.strip()
+    return d.upper().startswith(NO_SCENE) or bool(PLACEHOLDER_RE.search(d[:160]))
 
 
 def clean_stream(text: str) -> str:
@@ -120,7 +129,8 @@ class RealPipeline:
     def describe(self, raw: bytes | None, frame: Frame | None = None) -> str:
         """raw = owner photo; frame = webcam still (in memory, never persisted); neither = invent a scene (fallback only)."""
         if frame is not None:
-            prompt = WEBCAM_PROMPT.format(kind="road weather" if frame.source.kind == "digitraffic" else "traffic", place=frame.place)
+            kind = frame.source.options.get("describe_as") or ("road weather" if frame.source.kind == "digitraffic" else "traffic")
+            prompt = WEBCAM_PROMPT.format(kind=kind, place=frame.place)
             image = prep_for_vision(frame.data)
         else:
             prompt, image = DESCRIBE_PROMPT, (prep_for_vision(raw) if raw is not None else None)
@@ -207,12 +217,19 @@ class RealPipeline:
         if kind == "image":
             description = self.describe(raw)
         elif self.frames is not None:
-            frame = self.frames.grab()                       # in memory only; this local is the frame's only reference
-            source_note = f" [webcam: {frame.source.id} / {frame.label}]"
-            if frame.source.publish_frame:
-                original, credit = prep_for_vision(frame.data, 768), (frame.source.attribution or None)
-            description = self.describe(None, frame)
-            del frame
+            for attempt in range(1, 5):                      # a camera that only says "temporarily unavailable" is skipped, not told
+                frame = self.frames.grab()                   # in memory only; this local is the frame's only reference
+                source_note = f" [webcam: {frame.source.id} / {frame.label}]"
+                original = credit = None
+                if frame.source.publish_frame:
+                    original, credit = prep_for_vision(frame.data, 768), (frame.source.attribution or None)
+                description = self.describe(None, frame)
+                del frame
+                if not is_placeholder(description):
+                    break
+                log.info("camera shows no real scene (placeholder/unavailable), trying another (%d/4)", attempt)
+            else:
+                raise NoFrame("cameras kept returning placeholder images")
         elif self.cfg.webcam_fallback_invent:
             description = self.describe(None)
         else:

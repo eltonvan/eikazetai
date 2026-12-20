@@ -35,6 +35,7 @@ class Item(models.Model):
     last_presented_at = models.DateTimeField(null=True, blank=True)
     present_count = models.IntegerField(default=0)
     uploader = models.BigIntegerField(null=True, blank=True, db_index=True)   # Telegram user id (private)
+    rerun_of = models.IntegerField(null=True, blank=True, db_index=True)      # automatic re-run of an owner photo: id of the original item (private)
     hidden = models.BooleanField(default=False)                                # held back / hidden by the owner
 
     class Meta:

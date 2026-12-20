@@ -27,7 +27,9 @@ WEB_DIST = env("WEB_DIST") or None
 WORKER_TOKEN = env("WORKER_TOKEN") or None
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN") or None
 TELEGRAM_OWNER_ID = int(env("TELEGRAM_OWNER_ID") or 0) or None
-WEBCAM_AUTO_MINUTES = int(env("WEBCAM_AUTO_MINUTES", "20") or 0)   # when the worker is idle: one webcam story per N minutes (0 = off)
+WEBCAM_AUTO_MINUTES = int(env("WEBCAM_AUTO_MINUTES", "20") or 0)   # when the worker is idle: one automatic story per N minutes (0 = off)
+AUTO_REUSE_PERCENT = max(0, min(100, int(env("AUTO_REUSE_PERCENT", "60") or 0)))   # share of automatic stories that re-use one of the owner's own photos (rest: webcams)
+AUTO_REUSE_POOL = max(1, int(env("AUTO_REUSE_POOL", "10") or 10))                  # ...picked from the owner's first N photos (kept on disk, never deleted)
 GUEST_REVIEW = env("TELEGRAM_GUEST_REVIEW", "1") == "1"          # guests' photos wait for the owner's /show
 GUEST_DAILY_LIMIT = int(env("TELEGRAM_GUEST_DAILY_LIMIT", "10") or 10)
 TELEGRAM_API_BASE = env("TELEGRAM_API_BASE") or None   # tests only: fake Bot API

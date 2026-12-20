@@ -2,6 +2,7 @@
 import io
 import logging
 import random
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -15,7 +16,7 @@ from PIL import Image, ImageStat
 log = logging.getLogger("elton.worker")
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "sources.yaml"
-COUNTRIES = {"FI": "Finland", "SG": "Singapore", "US-CA": "California"}
+COUNTRIES = {"FI": "Finland", "SG": "Singapore", "US-CA": "California", "GB-LON": "London"}
 MAX_FRAME_BYTES = 4 * 1024 * 1024
 MAX_AGE_S = 3 * 3600
 MIN_BRIGHTNESS = 12          # 0-255; darker frames are skipped (up to a few tries) so the story has something to describe
@@ -36,6 +37,7 @@ class Source:
     terms_url: str
     attribution: str
     options: dict = field(default_factory=dict)
+    weight: int = 1                  # relative chance of being picked (roads get less than streets/squares)
     publish_frame: bool = False      # owner decision per source: show the original still next to the reflected image
 
 
@@ -47,7 +49,7 @@ class Frame:
 
     @property
     def place(self) -> str:
-        return COUNTRIES.get(self.source.country, self.source.country)
+        return self.source.options.get("place") or COUNTRIES.get(self.source.country, self.source.country)
 
 
 def load_sources(path: str | Path = DEFAULT_PATH) -> list[Source]:
@@ -62,7 +64,7 @@ def load_sources(path: str | Path = DEFAULT_PATH) -> list[Source]:
             raise ValueError(f"source {e['id']!r}: `allowed` must be true or false")
         out.append(Source(e["id"], e["name"], e["country"], e["kind"], e["allowed"], " ".join(str(e["terms"]).split()),
                           e["terms_url"], e.get("attribution", ""), e.get("options") or {},
-                          publish_frame=e.get("publish_frame", False) is True))
+                          publish_frame=e.get("publish_frame", False) is True, weight=max(1, int(e.get("weight", 1)))))
     return out
 
 
@@ -71,13 +73,13 @@ class FrameSource:
         self.sources = [s for s in sources if s.allowed]          # disallowed sources are never even instantiated
         self.rng = rng or random.Random()
         self.http = session or requests.Session()
-        self.http.headers["User-Agent"] = "elton-art-project/1.0 (artwork; text only is kept)"
+        self.http.headers["User-Agent"] = "elton-art-project/1.0 (art project)"
         self._lists: dict[str, tuple[float, list[tuple[str, str]]]] = {}   # key: source id (caltrans: id:district)
         self._last: dict[str, float] = {}
 
     # ---- camera listings (small JSON; the *images* are never cached) ----
     def cameras(self, s: Source) -> list[tuple[str, str]]:
-        ttl = 6 * 3600 if s.kind in ("digitraffic", "caltrans") else 120
+        ttl = 6 * 3600 if s.kind in ("digitraffic", "caltrans", "tfl_jamcam") else 120
         o = s.options
         key = s.id
         district = 0
@@ -104,12 +106,22 @@ class FrameSource:
                     continue
                 loc = c.get("location", {})
                 cams.append((url, f"{loc.get('route', '?')} {loc.get('locationName', '?')} d{district}"))
+        elif s.kind == "tfl_jamcam":        # London: one 1 MB listing, filtered by name to central/pedestrian places, images only from TfL's own bucket
+            r = self.http.get(o["api_url"], timeout=60)
+            r.raise_for_status()
+            rx = re.compile(o["name_regex"], re.I) if o.get("name_regex") else None
+            cams = []
+            for c in r.json():
+                p = {x.get("key"): x.get("value") for x in c.get("additionalProperties", [])}
+                url, name = p.get("imageUrl", ""), c.get("commonName", "?")
+                if p.get("available") == "true" and url.startswith(o["image_base"]) and (rx is None or rx.search(name)):
+                    cams.append((url, name))
         elif s.kind == "sg_traffic":
             r = self.http.get(o["api_url"], timeout=30)
             r.raise_for_status()
             cams = [(c["image"], f"camera {c['camera_id']}") for c in r.json()["items"][0]["cameras"]]
         elif s.kind == "url_list":
-            cams = [(u, u.rsplit("/", 1)[-1]) for u in o.get("urls", [])]
+            cams = [(u, o.get("label") or u.rsplit("/", 1)[-1]) for u in o.get("urls", [])]
         else:
             raise ValueError(f"unknown source kind {s.kind!r}")
         if not cams:
@@ -153,7 +165,7 @@ class FrameSource:
             raise NoFrame("no allowed webcam sources: set `allowed: true` on a source in worker/sources.yaml")
         dark: Frame | None = None
         for _ in range(attempts):
-            s = self.rng.choice(self.sources)
+            s = self.rng.choices(self.sources, weights=[x.weight for x in self.sources])[0]
             try:
                 url, label = self.rng.choice(self.cameras(s))
                 data = self._fetch(s, url)
