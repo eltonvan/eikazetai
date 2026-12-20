@@ -18,6 +18,14 @@ Written as a hand-over for the monitoring project. No secrets in this file.
    - Logs: `journalctl --user -u elton-worker -f` (and `-u comfyui`). The old `~/comfy_run.log` is from the manual start and is stale.
    - Restart: `systemctl --user restart elton-worker`. Preflight: `cd ~/elton/worker && .venv/bin/python -m elton_worker --check`.
 
+### ComfyUI access for other apps (added 2026-12-20)
+ComfyUI itself stays on `127.0.0.1:8188` (no login). Other apps go through `comfy-proxy.service` (script in `deploy/pc/comfy-proxy.py`, installed at `~/comfy-proxy/proxy.py`):
+- Listens on **`http://100.86.131.95:8189`** (Tailscale address only; also `http://eitans-win-pc.tail6d1193.ts.net:8189`). A Windows firewall rule for 8189 may be needed for non-Tailscale paths; the tailnet path was tested from the Mac.
+- Auth: one bearer token per client in `~/comfy-proxy/tokens.json` (chmod 600, never in git): `Authorization: Bearer <token>` (or `X-API-Key`, or `?token=` for browser/websocket URLs). Tokens `app-1` and `app-2` exist; edit the file to add, rename or revoke (read on every request, no restart). Wrong token: 401 after 1 s; 10 failures in 5 min from one IP: 429.
+- Allowlist: `GET /system_stats /object_info /queue /history /view /ws /prompt /embeddings /models`, `POST /prompt /upload/image /upload/mask`. Everything else (`/free`, `/interrupt`, deleting queue/history, `/userdata`, settings) returns 403, so a client cannot unload the worker's models or cancel its jobs.
+- Tested end to end through the proxy: websocket progress, `POST /prompt`, `GET /history`, `GET /view` (PNG returned).
+- The worker still uses `127.0.0.1:8188` directly and needs no token. ComfyUI runs one job at a time: all clients share one queue and the one GPU.
+
 ## 3. What the worker does (so you know what "healthy" means)
 - Polls `http://mac-server.tail6d1193.ts.net:8787/api/worker/claim` (mac-server Tailscale IP `100.126.41.46`; bearer token). If nothing is queued it asks for an automatic webcam story at most every 20 minutes (`WEBCAM_AUTO_MINUTES`, server side).
 - One job at a time, models strictly one after another on the 8 GB GPU: describe (Ollama minicpm-v, unloaded) -> stream of consciousness (Ollama qwen2.5:7b, plus an English translation when the story is not English, unloaded) -> ComfyUI img2img passes (about 4 s each, 3-6 passes; ComfyUI `/free` afterwards) -> voice (Piper on CPU) -> `POST /api/worker/complete`.
@@ -34,7 +42,7 @@ Written as a hand-over for the monitoring project. No secrets in this file.
 2. **Windows sleep/hibernate/lid/updates are unchecked.** A laptop-class machine on the wrong power plan will sleep and silently stop the worker. Windows Update restarts will do the same.
 3. **Windows-side processes are invisible to me.** Ollama and Tailscale run on Windows; I don't know how they autostart or whether they survive logoff. If Windows Tailscale is down, the worker cannot reach the server and the PC is unreachable for SSH too. Ollama going down shows as the worker failing jobs (3 attempts each).
 4. **The GPU is shared with the owner's other work.** The worker expects an empty GPU (`wait_unloaded`) and raises if another Ollama model is resident; a game or Wan2GP using VRAM will make jobs fail or crawl. Failures are retried, then marked failed on the server.
-5. **ComfyUI is not reachable remotely** (bound to 127.0.0.1 on purpose). A remote probe can't see it; a probe must run on the PC (a push heartbeat, an agent, or a check script run via the existing SSH).
+5. **ComfyUI is reachable remotely only through the token proxy** on port 8189 (see above); port 8188 stays localhost-only. A monitor can probe `GET :8189/system_stats` with a token.
 6. **System metrics are WSL's view.** CPU and RAM inside WSL are capped by `.wslconfig` (48 GB) and don't show Windows-wide load. For true host metrics you'd need a Windows agent (e.g. windows_exporter or a Beszel Windows agent). GPU metrics do work in WSL: `/usr/lib/wsl/lib/nvidia-smi` (it is not on PATH).
 7. **PyTorch is cu126 with a CUDA 12.9 driver.** ComfyUI prints "Performance will be terrible with PyTorch CUDA versions below 13.0". Measured speed is fine (about 4 s per pass); it is only a warning. A newer build needs a driver update.
 8. **No sudo, so no system-wide services and no package installs** from my side. An `apt` install or a Windows-level change needs the owner at the keyboard.
@@ -49,7 +57,7 @@ Written as a hand-over for the monitoring project. No secrets in this file.
 | Server (internal) | `GET http://mac-server.tail6d1193.ts.net:8787/api/health` | tailnet |
 | Ollama up / version | `GET http://eitans-win-pc.tail6d1193.ts.net:11434/api/version` | tailnet |
 | Ollama loaded models (VRAM held) | `GET .../api/ps` (empty between jobs) | tailnet |
-| ComfyUI | `GET http://127.0.0.1:8188/system_stats` | on the PC only |
+| ComfyUI | `GET http://100.86.131.95:8189/system_stats` with a bearer token (or `127.0.0.1:8188` on the PC) | tailnet |
 | GPU | `/usr/lib/wsl/lib/nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader` | on the PC |
 | Worker alive | `systemctl --user is-active elton-worker comfyui`; or the server's `WorkerStatus.last_seen` | PC / server |
 | Worker heartbeat (proposed) | the worker pings a monitoring push URL after each poll cycle; alert if silent for N minutes | PC -> monitor |
