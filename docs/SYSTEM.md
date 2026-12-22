@@ -37,8 +37,8 @@ Tailscale network: `tail6d1193.ts.net`. The phone `eitans-a55` is also in it but
 | Tailscale | admin page login.tailscale.com, account as in the Tailscale app |
 | Cloudflare (domains, tunnel) | dash.cloudflare.com. The tunnel is called `n8n`. |
 
-SSH uses the key `~/.ssh/id_ed25519` on this Mac. **There is only this one key on mac-server: if this Mac is lost, you need a
-password login or a screen and keyboard.** Neither machine explicitly turns off SSH password login.
+SSH uses the key `~/.ssh/id_ed25519` on this Mac. A second key named `emergency` is accepted on both machines, for the
+case that this Mac is lost. It belongs in the password manager, not on this Mac. Neither machine explicitly turns off SSH password login.
 
 ## 4. Public addresses
 All four domains (gastro-start.de, shifteroo.de, duoplay.ing, 1maja60b.com) use Cloudflare DNS. Routes are edited in the
@@ -123,7 +123,10 @@ Keep a copy of these in a password manager. None of the backups below includes t
 | n8n, guest form data | none found | | |
 | elton `mind.md` on the PC | none | WSL `~/elton/worker/data/mind.md` | |
 
-**Every backup sits on the same disk as the data. No copy on another machine was found.**
+**Second copy:** the PC fetches the lodge backups every Sunday at 04:00 into `C:\Users\eitan\Backups\lodge` (later if the PC was off).
+It only adds files, and checks the newest backup each time. Result: `journalctl --user -u lodge-backup-pull` in WSL.
+It uses its own SSH key, which can only read `~/backups/lodge` on mac-server.
+**All other backups sit on the same disk as their data, with no second copy.**
 Restore elton: [deploy/README.md](../deploy/README.md), section 5.
 
 ## 9. When something is broken
@@ -154,7 +157,9 @@ Known behaviour:
 6. The n8n sandbox (runs code written by n8n's AI assistant) is stopped and stays off after a reboot. It had never managed to download
    its image. Turn on again: `docker update --restart=unless-stopped sandbox-api sandbox-runner && docker start sandbox-api sandbox-runner`.
    A `docker compose up` in `~/devsetup/n8n` may also turn it on again.
+7. Emergency SSH key added to both machines. Old files: `~/.ssh/authorized_keys.bak-2026-12-22`.
+8. Weekly lodge copy to the PC (section 8).
 
 **Still to do:** runbook steps 5 to 8, in `RUNBOOK.md` of `~/infra-proposals/tunnel-hardening-2026-12-22` on mac-server (also on
-this Mac in `~/Developer/projects/`). Then: an off-site copy, Cloudflare Access for n8n, monitoring,
+this Mac in `~/Developer/projects/`). Then: a second copy of the other backups, a copy outside the home, Cloudflare Access for n8n, monitoring,
 Docker waiting for Tailscale.
