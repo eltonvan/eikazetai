@@ -2,6 +2,8 @@
 
 Written as a hand-over for the monitoring project. No secrets in this file.
 
+**Update 2026-12-22:** boot behaviour (5.1), sleep (5.2) and autostart (5.3) have since been checked and fixed. The whole system is described in [SYSTEM.md](SYSTEM.md).
+
 ## 1. What the machine is
 - Windows PC, hostname `eitanswinpc`, laptop-class **RTX 4060 Laptop, 8 GB VRAM**, driver 576.40 (CUDA 12.9 max), 47 GB RAM, C: 1.9 TB (842 GB free).
 - It is also the owner's personal machine (other models and tools live on it: Wan2GP under `C:\Users\eitan\visual`, many Ollama models). The worker is a guest and may find the GPU busy.
