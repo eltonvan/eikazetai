@@ -8,7 +8,12 @@
 Nothing is published to the internet except through the tunnel. The worker API (`/api/worker/*`) answers **404** to anything that
 came through Cloudflare, even with a valid token; the PC connects over Tailscale instead.
 
+**On mac-server (since 2026-12-22)** the tunnel is a separate project shared by all sites, so this compose file does not start its own.
+`server` joins the external Docker network `edge_elton` under the name `elton-server`, and the Cloudflare route is
+`http://elton-server:8787`. The folder there is a plain copy, not a git checkout. See [docs/SYSTEM.md](../docs/SYSTEM.md).
+
 ## 1. One-time setup on the server
+0. `docker network create edge_elton` (once per machine; without it `docker compose up` stops with "network not found").
 1. Install Docker Engine + the compose plugin, and Tailscale (`tailscale up`). Note the server's Tailscale IP (`tailscale ip -4`).
 2. `git clone https://github.com/eltonvan/elton && cd elton/deploy && cp .env.example .env && chmod 600 .env`
 3. Fill `.env` (comments in the file). Generate secrets:
@@ -20,6 +25,7 @@ came through Cloudflare, even with a valid token; the PC connects over Tailscale
      `WORKER_BIND=100.126.41.46` (mac-server's Tailscale IP; confirm with `tailscale ip -4`). These are already the defaults in `.env.example`.
 
 ## 2. Cloudflare tunnel (token mode)
+Only for a server without the shared tunnel. Start it with `docker compose --profile own-tunnel up -d`.
 Zero Trust dashboard → Networks → Tunnels → **Create a tunnel** (Cloudflared) → copy the token into `TUNNEL_TOKEN`.
 Add a **Public hostname**: `elton.duoplay.ing` → service type **HTTP**, URL **`server:8787`** (cloudflared runs in the same compose network).
 Recommended in Cloudflare (Security → WAF → Rate limiting): rate-limit `POST /api/admin/login` (e.g. 10/min/IP) as a second layer;
@@ -29,7 +35,7 @@ the app already limits to 5/min/IP and locks out. Don't cache `/api/*` or `/admi
 ## 3. Start
 ```
 docker compose up -d --build
-docker compose ps            # server should become (healthy); bot, backup, cloudflared Up
+docker compose ps            # server should become (healthy); bot, backup Up (cloudflared only with --profile own-tunnel)
 docker compose logs -f bot   # "bot running (owner …)"
 ```
 Open `https://elton.duoplay.ing/` (the 3D gallery) and `/admin` (log in, generate jobs). Send the bot a photo.
@@ -41,7 +47,8 @@ In `worker/.env`: `SERVER_URL=http://mac-server.tail6d1193.ts.net:8787`, same `W
 ## 5. Backups and restore
 The `backup` container writes `elton-YYYYmmdd-HHMMSS.tar.gz` (consistent SQLite snapshot + all media, mode 600, **no secrets**) to
 `BACKUP_DIR` daily and keeps the newest `BACKUP_KEEP`. They sit on the same disk as the data, so also copy them elsewhere
-(e.g. a nightly `rsync`/`rclone` of `BACKUP_DIR`). Also keep a copy of `deploy/.env` somewhere safe (it is not in the archives)
+(e.g. a nightly `rsync`/`rclone` of `BACKUP_DIR`). `BACKUP_DIR` must be writable for user 10001, otherwise every backup fails:
+`sudo chown 10001 backups`. Also keep a copy of `deploy/.env` somewhere safe (it is not in the archives)
 and of the worker's `data/mind.md` (the artist's memory lives on the PC).
 
 Restore (disaster): 
@@ -62,7 +69,8 @@ Without `--force` it refuses to touch an existing database. This restore path wa
 - `DisallowedHost` / HTTP 400 → add that host to `ALLOWED_HOSTS` (the Tailscale name the worker uses must be there too).
 - Admin lockouts hitting everybody → `CLIENT_IP_HEADER=CF-Connecting-IP` missing; without it all visitors share the tunnel's IP.
   Only set it because the app has no public port (do not publish 8787 on a public interface).
-- `WORKER_BIND` must be an address that exists when Docker starts (the Tailscale IP); if Tailscale is down at boot, `server` won't start until it is.
+- `WORKER_BIND` must be an address that exists when Docker starts (the Tailscale IP); if Tailscale is down at that moment, `server` fails to
+  start and may need `docker compose up -d` afterwards.
 - The server, bot and backup containers share one SQLite file on a local volume. That is fine on a single host (WAL mode); don't
   put the volume on NFS/SMB.
 - Run exactly one `server` container (the schedule of SSE and the SQLite file assume it).

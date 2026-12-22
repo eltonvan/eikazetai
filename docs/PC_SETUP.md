@@ -2,7 +2,7 @@
 
 Written as a hand-over for the monitoring project. No secrets in this file.
 
-**Update 2026-12-22:** boot behaviour (5.1), sleep (5.2) and autostart (5.3) have since been checked and fixed. The whole system is described in [SYSTEM.md](SYSTEM.md).
+**Update 2026-12-22:** sections 5 and 7 are corrected below; sections 1 to 4 are the state of 2026-12-19 (Ollama has since updated itself to 0.40.25). The whole system is described in [SYSTEM.md](SYSTEM.md).
 
 ## 1. What the machine is
 - Windows PC, hostname `eitanswinpc`, laptop-class **RTX 4060 Laptop, 8 GB VRAM**, driver 576.40 (CUDA 12.9 max), 47 GB RAM, C: 1.9 TB (842 GB free).
@@ -40,9 +40,9 @@ ComfyUI itself stays on `127.0.0.1:8188` (no login). Other apps go through `comf
 - Worker code on the PC is synced from git (`git archive HEAD worker | ssh win-server 'tar -x -C ~/elton'`; there is no git checkout on the PC, so every code change needs this manual sync, then a service restart).
 
 ## 5. Problems, risks and unknowns (honest list)
-1. **Boot behaviour is untested.** Nothing proves WSL starts when Windows boots. sshd on 2222 inside WSL suggests something already keeps WSL alive (the owner set that up; I don't know how). If the PC reboots and the services don't return, add a Windows Task Scheduler task at startup running `wsl.exe -d Ubuntu --exec sleep infinity`. Monitoring must treat "PC reboots" as a case to test.
-2. **Windows sleep/hibernate/lid/updates are unchecked.** A laptop-class machine on the wrong power plan will sleep and silently stop the worker. Windows Update restarts will do the same.
-3. **Windows-side processes are invisible to me.** Ollama and Tailscale run on Windows; I don't know how they autostart or whether they survive logoff. If Windows Tailscale is down, the worker cannot reach the server and the PC is unreachable for SSH too. Ollama going down shows as the worker failing jobs (3 attempts each).
+1. **Boot behaviour: fixed and tested on 2026-12-22.** WSL did start after each reboot, but shut down about 30 seconds later because nothing held it open. `start_wsl.bat` in the Windows Startup folder now keeps a hidden `wsl.exe ... sleep infinity` running. After a real reboot the worker came back by itself and completed jobs.
+2. **Sleep: fixed on 2026-12-22.** The PC used to sleep after 10 minutes on battery; that is off now (not tested with a real power cut). Windows Update still restarts it at about 01:30, and the worker returns by itself.
+3. **Windows-side processes.** Tailscale is a Windows service and starts at boot. Ollama starts at login (automatic login is on) and may update itself first, which kept it offline for about 6 minutes on 2026-12-22. If Windows Tailscale is down, the worker cannot reach the server and the PC is unreachable for SSH too. Ollama going down shows as the worker failing jobs (3 attempts each).
 4. **The GPU is shared with the owner's other work.** The worker expects an empty GPU (`wait_unloaded`) and raises if another Ollama model is resident; a game or Wan2GP using VRAM will make jobs fail or crawl. Failures are retried, then marked failed on the server.
 5. **ComfyUI is reachable remotely only through the token proxy** on port 8189 (see above); port 8188 stays localhost-only. A monitor can probe `GET :8189/system_stats` with a token.
 6. **System metrics are WSL's view.** CPU and RAM inside WSL are capped by `.wslconfig` (48 GB) and don't show Windows-wide load. For true host metrics you'd need a Windows agent (e.g. windows_exporter or a Beszel Windows agent). GPU metrics do work in WSL: `/usr/lib/wsl/lib/nvidia-smi` (it is not on PATH).
@@ -50,7 +50,7 @@ ComfyUI itself stays on `127.0.0.1:8188` (no login). Other apps go through `comf
 8. **No sudo, so no system-wide services and no package installs** from my side. An `apt` install or a Windows-level change needs the owner at the keyboard.
 9. **No server-side visibility yet.** `/api/health` returns only `{"ok": true}`. The server knows `WorkerStatus` (last_seen, last_info) and the queue, but doesn't expose them. Proposed: extend health with queue depth, oldest queued item age, worker last-seen, last failure. The admin page (not usable yet: `ADMIN_PASSWORD_HASH` is empty) shows some of this.
 10. **Deploys are manual** (git archive + ssh) for both the PC and mac-server. A version mismatch between them is possible; there is no version endpoint.
-11. **Offsite backup does not exist** for the server data (a local backup container only) or the PC's `mind.md`.
+11. **No second copy** of the elton server data (daily archives on mac-server's own disk, working since 2026-12-22) and no backup at all of the PC's `mind.md`.
 
 ## 6. Useful probes for monitoring
 | What | How | From where |
@@ -65,5 +65,5 @@ ComfyUI itself stays on `127.0.0.1:8188` (no login). Other apps go through `comf
 | Worker heartbeat (proposed) | the worker pings a monitoring push URL after each poll cycle; alert if silent for N minutes | PC -> monitor |
 
 ## 7. The other host: mac-server (for context)
-- Ubuntu home server with Docker, Tailscale IP `100.126.41.46`. eikázetai runs from `~/elton/deploy` as three compose services: `server` (Django/uvicorn, port 8787 bound to the Tailscale IP, SQLite in a volume), `bot` (Telegram long polling), `backup`. The public URL goes through an existing Cloudflare tunnel container that routes `elton.duoplay.ing` to `100.126.41.46:8787`.
-- Other containers there belong to other projects and must not be touched: shifteroo, streak, obsidian-couchdb, lodge, sandbox, cloudflare-tunnel, rapidocr, n8n.
+- Ubuntu home server with Docker, Tailscale IP `100.126.41.46`. eikázetai runs from `~/elton/deploy` as three compose services: `server` (Django/uvicorn, port 8787 bound to the Tailscale IP, SQLite in a volume), `bot` (Telegram long polling), `backup`. The public URL goes through the separate `edge-cloudflared` container, which reaches `server` as `elton-server:8787` over the Docker network `edge_elton`.
+- Other containers there belong to other projects and must not be touched: shifteroo, streak, obsidian-couchdb, lodge, szk-form, waha, sandbox, edge-cloudflared, rapidocr, n8n.

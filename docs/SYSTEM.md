@@ -38,7 +38,7 @@ Tailscale network: `tail6d1193.ts.net`. The phone `eitans-a55` is also in it but
 | Cloudflare (domains, tunnel) | dash.cloudflare.com. The tunnel is called `n8n`. |
 
 SSH uses the key `~/.ssh/id_ed25519` on this Mac. A second key named `emergency` is accepted on both machines, for the
-case that this Mac is lost. It belongs in the password manager, not on this Mac. Neither machine explicitly turns off SSH password login.
+case that this Mac is lost. Its private half is in the owner's password manager, not on this Mac (login tested 2026-12-22). Neither machine explicitly turns off SSH password login.
 
 ## 4. Public addresses
 All four domains (gastro-start.de, shifteroo.de, duoplay.ing, 1maja60b.com) use Cloudflare DNS. Routes are edited in the
@@ -144,7 +144,7 @@ There is no monitoring yet: nobody is told when something stops.
 Known behaviour:
 - Windows Update restarts the PC at about 01:30 (active hours are 08:00 to 01:00).
 - The internet line drops briefly at about 03:00 almost every night. The tunnel reconnects by itself.
-- The PC had 3 blue screens since September, cause unproven. Suspects: memory, the old graphics driver (576.40), SSD.
+- The PC had 3 blue screens and 1 hang since September, cause unproven. Suspects: memory, the old graphics driver (576.40), SSD.
 - At 5% battery Windows is set to hibernate, but hibernation is off, so a long power cut may end in a hard stop.
 
 ## 10. Changes on 2026-12-22
@@ -156,9 +156,15 @@ Known behaviour:
 5. Nightly lodge and streak backups at 03:15. Previous crontab: mac-server `~/backups/crontab-before-2026-12-22.txt`.
 6. The n8n sandbox (runs code written by n8n's AI assistant) is stopped and stays off after a reboot. It had never managed to download
    its image. Turn on again: `docker update --restart=unless-stopped sandbox-api sandbox-runner && docker start sandbox-api sandbox-runner`.
-   A `docker compose up` in `~/devsetup/n8n` may also turn it on again.
+   A plain `docker compose up` in `~/devsetup/n8n` also turns it on again.
 7. Emergency SSH key added to both machines. Old files: `~/.ssh/authorized_keys.bak-2026-12-22`.
-8. Weekly lodge copy to the PC (section 8).
+8. Weekly lodge copy to the PC (section 8). Undo: `systemctl --user disable --now lodge-backup-pull.timer` in WSL, then delete
+   the line ending in `lodge-backup-pull-from-pc` from `~/.ssh/authorized_keys` on mac-server.
+9. Checked after the move with a real photo (elton job 229): done in 56 seconds without errors, visible on the public site.
+
+**Not in git `main` yet:** the changed compose files. elton: branch `claude/project-thread-i33jul`. lodge, shifteroo, streak: only on
+mac-server. Deploying an older version of these files takes the app off the tunnel's network, and its public address stops working.
+In streak, git does not ignore `.env`: do not commit it.
 
 **Still to do:** a second copy of the other backups, a copy outside the home, Cloudflare Access for n8n, monitoring,
 Docker waiting for Tailscale.
