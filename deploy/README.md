@@ -51,6 +51,9 @@ The `backup` container writes `elton-YYYYmmdd-HHMMSS.tar.gz` (consistent SQLite 
 `sudo chown 10001 backups`. Also keep a copy of `deploy/.env` somewhere safe (it is not in the archives)
 and of the worker's `data/mind.md` (the artist's memory lives on the PC).
 
+Optional monitoring: set `BACKUP_PING_URL` in `.env` and the `backup` container calls it after every *successful* backup. A watcher that expects one
+ping per day (e.g. Healthchecks.io) then alerts when a backup fails or stops running. Apply with `docker compose up -d backup` (only that container restarts).
+
 Restore (disaster): 
 ```
 docker compose stop server bot

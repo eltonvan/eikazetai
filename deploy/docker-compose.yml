@@ -34,7 +34,18 @@ services:
   backup:
     <<: *app
     volumes: ["elton-data:/data", "${BACKUP_DIR:-./backups}:/backups"]
-    command: ["sh", "-c", "while true; do python manage.py backup --dest /backups --keep ${BACKUP_KEEP:-14}; sleep 86400; done"]
+    # After each successful backup, ping BACKUP_PING_URL (monitoring: a missing ping raises an alert). Empty = no ping.
+    # A failed backup sends no ping and the loop carries on; a failed ping never counts as a failed backup.
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          if python manage.py backup --dest /backups --keep ${BACKUP_KEEP:-14}; then
+            python -c "import os,urllib.request as u; p=os.environ.get('BACKUP_PING_URL'); p and u.urlopen(p, timeout=10)" || echo "backup ping failed (backup itself is fine)"
+          fi
+          sleep 86400
+        done
     depends_on: { server: { condition: service_healthy } }
 
   cloudflared:
