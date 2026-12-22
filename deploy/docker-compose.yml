@@ -22,6 +22,9 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    networks:
+      default: {}
+      edge_elton: { aliases: [elton-server], gw_priority: -1 }     # shared only with the tunnel
 
   bot:
     <<: *app
@@ -35,6 +38,7 @@ services:
     depends_on: { server: { condition: service_healthy } }
 
   cloudflared:
+    profiles: [own-tunnel]     # mac-server uses the separate edge-tunnel project
     image: cloudflare/cloudflared:2026.12.2
     restart: unless-stopped
     command: tunnel --no-autoupdate run
@@ -43,6 +47,10 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     depends_on: { server: { condition: service_healthy } }
+
+networks:
+  edge_elton:
+    external: true
 
 volumes:
   elton-data:

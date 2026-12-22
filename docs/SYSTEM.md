@@ -46,7 +46,7 @@ Cloudflare dashboard (tunnel `n8n` > Routes), not in a file.
 
 | Address | App | Route goes to | Protection |
 |---|---|---|---|
-| elton.duoplay.ing | elton gallery | `100.126.41.46:8787` | public; `/admin` has a password; worker API blocked (404) |
+| elton.duoplay.ing | elton gallery | `elton-server:8787` | public; `/admin` has a password; worker API blocked (404) |
 | shifteroo.de, www.shifteroo.de | shifteroo (time clock) | `shifteroo-app:8000` | app login |
 | lodge.gastro-start.de | lodge invoices | `lodge-app:8000` | app login |
 | streak.gastro-start.de | streak (habit tracker backend) | `streak-app:8000` | app login *(not checked)* |
@@ -70,15 +70,14 @@ All services restart by themselves (`unless-stopped`) unless noted.
 
 Notes:
 - lodge, shifteroo and streak need both files: `docker compose -f docker-compose.yml -f docker-compose.homelab.yml …`
-- **Do not run `docker compose up` in `~/devsetup/n8n` or `~/elton/deploy` yet.** The first would start the old tunnel again, the
-  second a second tunnel without a valid token. Both are solved by the patches in section 10.
-- Stopped leftovers: `cloudflare-tunnel` (kept for rollback), `ollama` (failed on 15 December because Tailscale was not up yet),
+- `docker compose up` in `~/devsetup/n8n` also turns the n8n sandbox on again. To start only n8n: `docker compose up -d n8n ocr`.
+- Stopped leftovers: `ollama` (failed on 15 December because Tailscale was not up yet),
   `sandbox-certs` and `friendly_ardinghelli` (finished one-off jobs).
 - elton on mac-server is a plain copy, not a git checkout. shifteroo, lodge and streak have a git remote on GitHub. For szk-form,
   devsetup and obsidian-livesync no remote was found on the server.
 
 **Networks:** each public app shares one network only with the tunnel (`edge_elton`, `edge_lodge`, `edge_obsidian`,
-`edge_shifteroo`, `edge_streak`, `edge_szk`). Until step 6 of the runbook, all but elton are also still on the old shared `n8n_default`.
+`edge_shifteroo`, `edge_streak`, `edge_szk`). The apps cannot reach each other's internal services.
 
 ## 6. Windows PC
 | What | Where | Starts |
@@ -136,7 +135,7 @@ There is no monitoring yet: nobody is told when something stops.
 |---|---|
 | All sites down | `ssh mac-server`, then `docker ps`. `edge-cloudflared` must be healthy. Logs: `docker logs --tail 50 edge-cloudflared` |
 | One site down | `docker ps -a`, find its container, `docker logs --tail 50 <name>`, `docker restart <name>` |
-| New tunnel misbehaves | `docker start cloudflare-tunnel`, then `docker stop edge-cloudflared`. Works only until runbook step 5. |
+| The tunnel misbehaves | `docker restart edge-cloudflared`. If that does not help: `docker compose up -d` in its folder (section 5). |
 | No new elton stories | `ssh win-server`, then `systemctl --user status elton-worker comfyui`, then `curl localhost:11434/api/version` |
 | `ssh win-server` fails | On the PC: is it on? Is Tailscale connected? Run `start_wsl.bat` from the Startup folder. |
 | elton or Ollama missing after a mac-server reboot | Tailscale was probably slower than Docker: `docker start deploy-server-1` |
@@ -152,7 +151,8 @@ Known behaviour:
 1. elton backup repaired: `~/elton/deploy/backups` now belongs to user 10001, group 999.
 2. `start_wsl.bat` keeps WSL open. Original: `C:\Users\eitan\start_wsl.bat.bak`.
 3. The PC no longer sleeps on battery or 2 minutes after waking. Old values and undo: `C:\Users\eitan\powercfg-before-2026-12-22.txt`.
-4. The tunnel moved to its own project (runbook steps 1 to 4). The old container is stopped, not deleted.
+4. The tunnel moved to its own project and every app to its own network. The old tunnel container is removed.
+   Previous compose files: mac-server `~/backups/compose-before-2026-12-22`.
 5. Nightly lodge and streak backups at 03:15. Previous crontab: mac-server `~/backups/crontab-before-2026-12-22.txt`.
 6. The n8n sandbox (runs code written by n8n's AI assistant) is stopped and stays off after a reboot. It had never managed to download
    its image. Turn on again: `docker update --restart=unless-stopped sandbox-api sandbox-runner && docker start sandbox-api sandbox-runner`.
@@ -160,6 +160,5 @@ Known behaviour:
 7. Emergency SSH key added to both machines. Old files: `~/.ssh/authorized_keys.bak-2026-12-22`.
 8. Weekly lodge copy to the PC (section 8).
 
-**Still to do:** runbook steps 5 to 8, in `RUNBOOK.md` of `~/infra-proposals/tunnel-hardening-2026-12-22` on mac-server (also on
-this Mac in `~/Developer/projects/`). Then: a second copy of the other backups, a copy outside the home, Cloudflare Access for n8n, monitoring,
+**Still to do:** a second copy of the other backups, a copy outside the home, Cloudflare Access for n8n, monitoring,
 Docker waiting for Tailscale.
