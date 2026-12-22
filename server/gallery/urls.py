@@ -1,9 +1,10 @@
 from django.urls import path, re_path
 
-from . import admin_api, admin_page, views, worker_api
+from . import admin_api, admin_page, metrics, views, worker_api
 
 urlpatterns = [
     path("api/health", views.health),
+    path("metrics", metrics.metrics),
     path("api/items", views.items),
     path("api/events", views.sse),
     path("api/worker/claim", worker_api.claim),

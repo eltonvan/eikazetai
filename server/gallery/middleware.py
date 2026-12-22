@@ -43,13 +43,13 @@ CF_HEADERS = ("CF-Connecting-IP", "CF-Ray", "CF-Visitor", "CDN-Loop")
 
 
 def _via_tunnel_to_worker_api(request) -> bool:
-    return (settings.BLOCK_WORKER_VIA_TUNNEL and request.path.startswith("/api/worker/")
+    return (settings.BLOCK_WORKER_VIA_TUNNEL and request.path.startswith(("/api/worker/", "/metrics"))
             and any(h in request.headers for h in CF_HEADERS))
 
 
 @sync_and_async_middleware
 def tunnel_guard(get_response):
-    """Hide the worker API from anything that came in through the public Cloudflare tunnel."""
+    """Hide the worker API and /metrics from anything that came in through the public Cloudflare tunnel."""
     if iscoroutinefunction(get_response):
         async def mw(request):
             return HttpResponseNotFound() if _via_tunnel_to_worker_api(request) else await get_response(request)
