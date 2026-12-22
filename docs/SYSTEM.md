@@ -66,7 +66,7 @@ All services restart by themselves (`unless-stopped`) unless noted.
 | **streak** `~/apps/streak` | streak-app | volume `streak_data` | none |
 | **szk-form** `~/szk-form` | api, waha (WhatsApp) | `~/szk-form/data` | 127.0.0.1:8000, :3000 |
 | **obsidian-livesync** `~/obsidian-livesync` | obsidian-couchdb 3.5 | `~/obsidian-livesync/data` | 127.0.0.1:5984 |
-| **n8n** `~/devsetup/n8n` | n8n 3.5.4, rapidocr-server, sandbox-api, sandbox-runner | `~/.n8n` | 5678 on all interfaces, 127.0.0.1:8085, :8087 |
+| **n8n** `~/devsetup/n8n` | n8n 3.5.4, rapidocr-server (sandbox-api and sandbox-runner are switched off) | `~/.n8n` | 5678 on all interfaces, 127.0.0.1:8087 |
 
 Notes:
 - lodge, shifteroo and streak need both files: `docker compose -f docker-compose.yml -f docker-compose.homelab.yml …`
@@ -117,8 +117,8 @@ Keep a copy of these in a password manager. None of the backups below includes t
 |---|---|---|---|
 | elton | works since 2026-12-22 | mac-server `~/elton/deploy/backups` | daily, 14 |
 | shifteroo database | works | mac-server `~/backups/shifteroo` | 03:00 daily (cron), 14 |
-| streak | **stopped**, last one 16 December | mac-server `~/backups/streak` | script exists, its cron line is missing |
-| **lodge invoices** | **none found** | script exists, no cron line, no backup folder | its own notes ask for 10 years of storage |
+| streak | works again since 2026-12-22 | mac-server `~/backups/streak` | 03:15 daily (cron), 14 |
+| lodge invoices | works since 2026-12-22 | mac-server `~/backups/lodge` (and inside the app's volume) | 03:15 daily (cron), never deleted (its notes ask for 10 years) |
 | Obsidian notes | none found on the server; your devices hold copies | | |
 | n8n, guest form data | none found | | |
 | elton `mind.md` on the PC | none | WSL `~/elton/worker/data/mind.md` | |
@@ -150,7 +150,11 @@ Known behaviour:
 2. `start_wsl.bat` keeps WSL open. Original: `C:\Users\eitan\start_wsl.bat.bak`.
 3. The PC no longer sleeps on battery or 2 minutes after waking. Old values and undo: `C:\Users\eitan\powercfg-before-2026-12-22.txt`.
 4. The tunnel moved to its own project (runbook steps 1 to 4). The old container is stopped, not deleted.
+5. Nightly lodge and streak backups at 03:15. Previous crontab: mac-server `~/backups/crontab-before-2026-12-22.txt`.
+6. The n8n sandbox (runs code written by n8n's AI assistant) is stopped and stays off after a reboot. It had never managed to download
+   its image. Turn on again: `docker update --restart=unless-stopped sandbox-api sandbox-runner && docker start sandbox-api sandbox-runner`.
+   A `docker compose up` in `~/devsetup/n8n` may also turn it on again.
 
 **Still to do:** runbook steps 5 to 8, in `RUNBOOK.md` of `~/infra-proposals/tunnel-hardening-2026-12-22` on mac-server (also on
-this Mac in `~/Developer/projects/`). Then: lodge and streak backups, an off-site copy, Cloudflare Access for n8n, monitoring,
-Docker waiting for Tailscale, the n8n sandbox.
+this Mac in `~/Developer/projects/`). Then: an off-site copy, Cloudflare Access for n8n, monitoring,
+Docker waiting for Tailscale.
