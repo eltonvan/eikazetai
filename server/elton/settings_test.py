@@ -5,6 +5,7 @@ os.environ["DEBUG"] = "1"
 os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="elton-test-")
 os.environ["SITE_ORIGIN"] = "https://site.example"
 os.environ["WORKER_TOKEN"] = "test-worker-token"
+os.environ["METRICS_TOKEN"] = "test-metrics-token"
 os.environ.pop("WEB_DIST", None)
 os.environ["WEBCAM_AUTO_MINUTES"] = "0"
 

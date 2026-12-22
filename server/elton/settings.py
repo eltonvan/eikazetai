@@ -25,6 +25,7 @@ MEDIA_DIR = DATA_DIR / "media"
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 WEB_DIST = env("WEB_DIST") or None
 WORKER_TOKEN = env("WORKER_TOKEN") or None
+METRICS_TOKEN = env("METRICS_TOKEN") or None   # bearer token for GET /metrics (Prometheus); unset = endpoint off
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN") or None
 TELEGRAM_OWNER_ID = int(env("TELEGRAM_OWNER_ID") or 0) or None
 WEBCAM_AUTO_MINUTES = int(env("WEBCAM_AUTO_MINUTES", "20") or 0)   # when the worker is idle: one automatic story per N minutes (0 = off)

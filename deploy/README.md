@@ -54,6 +54,10 @@ and of the worker's `data/mind.md` (the artist's memory lives on the PC).
 Optional monitoring: set `BACKUP_PING_URL` in `.env` and the `backup` container calls it after every *successful* backup. A watcher that expects one
 ping per day (e.g. Healthchecks.io) then alerts when a backup fails or stops running. Apply with `docker compose up -d backup` (only that container restarts).
 
+Optional metrics: set `METRICS_TOKEN` in `.env` and the server answers `GET /metrics` (Prometheus format: items per state, worker last-seen age, last-processed age,
+overdue leases) to `Authorization: Bearer <token>`. Empty token = endpoint off (503). It is hidden (404) from anything arriving through the Cloudflare tunnel, so only
+the monitoring stack on the `edge_elton` network can read it. Needs `elton-server` in `ALLOWED_HOSTS`. Changing `.env` needs `docker compose up -d server` (restarts the server).
+
 Restore (disaster): 
 ```
 docker compose stop server bot
