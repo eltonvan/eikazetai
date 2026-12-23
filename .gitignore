@@ -13,3 +13,8 @@ deploy/.env
 .venv/
 web/tests/shots/
 media/
+
+# Claude Code files (local only)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
