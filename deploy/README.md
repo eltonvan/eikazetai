@@ -81,3 +81,12 @@ Without `--force` it refuses to touch an existing database. This restore path wa
 - The server, bot and backup containers share one SQLite file on a local volume. That is fine on a single host (WAL mode); don't
   put the volume on NFS/SMB.
 - Run exactly one `server` container (the schedule of SSE and the SQLite file assume it).
+
+## CI/CD (GitHub Actions)
+- `.github/workflows/ci.yml` runs on every push and pull request (GitHub-hosted runners, no secrets): server tests (+ a check that no migration is missing), worker tests, web typecheck/build and browser tests, and the end-to-end run (real server + fake worker + browser).
+- `.github/workflows/deploy.yml` runs after CI passes on `main` (or by hand: Actions tab, "Deploy", optionally "everything"). It runs on a **self-hosted runner on mac-server** (label `eikazetai-home`, user service `eikazetai-runner`, folder `~/actions-runner-eikazetai`), so no Tailscale key or server credential lives in GitHub.
+  - changed `server/`, `web/` or `deploy/` -> copies the commit to `~/elton`, `docker compose up -d --build server bot backup`, waits for the public health check.
+  - changed `worker/` -> streams `worker/` to the PC over ssh. The CI deploy key is locked to `deploy/pc/deploy-worker.sh` (installed as `~/deploy-worker.sh` on the PC; forced command, `restrict`): it unpacks `worker/`, restarts `elton-worker` and runs `--check`. A job being processed at that moment is retried after its lease expires.
+  - the last deployed commit is kept in `~/.eikazetai_deployed_sha` on mac-server.
+- Keep the repository private: a self-hosted runner must never run code from forks or untrusted pull requests.
+- No automatic rollback: `elton-server:local` is overwritten. To go back, revert the commit on `main`; the deploy runs again.

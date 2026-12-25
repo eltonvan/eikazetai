@@ -1,0 +1,81 @@
+name: Deploy
+
+# Runs on the home server (self-hosted runner "eikazetai-home") after CI passed on main, or by hand from the Actions tab.
+# Deploys only what changed: server/web/deploy -> docker compose on mac-server; worker -> the GPU PC over ssh (Tailscale).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      everything:
+        description: "Deploy server and worker even if nothing changed"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  HOME_DIR: /home/eitan/elton
+  STATE_FILE: /home/eitan/.eikazetai_deployed_sha
+  PC_HOST: 100.86.131.95
+  PC_PORT: "2222"
+  PC_USER: eitan
+  PC_KEY: /home/eitan/.ssh/eikazetai_pc_deploy
+
+jobs:
+  deploy:
+    name: deploy what changed
+    runs-on: [self-hosted, eikazetai-home]
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: what changed since the last deploy
+        id: plan
+        run: |
+          last=$(cat "$STATE_FILE" 2>/dev/null || true)
+          all=${{ inputs.everything == true }}
+          if [ "$all" = true ] || [ -z "$last" ] || ! git cat-file -e "$last^{commit}" 2>/dev/null; then
+            files=$(git ls-files)
+          else
+            files=$(git diff --name-only "$last" HEAD)
+          fi
+          echo "$files" | sed 's/^/  changed: /'
+          echo "server=$(echo "$files" | grep -qE '^(server|web|deploy)/' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "worker=$(echo "$files" | grep -qE '^worker/' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: deploy server (docker compose on this machine)
+        if: steps.plan.outputs.server == 'true'
+        run: |
+          mkdir -p "$HOME_DIR"
+          git archive HEAD | tar -x -C "$HOME_DIR"
+          cd "$HOME_DIR/deploy"
+          docker compose up -d --build server bot backup
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS -m 10 https://elton.duoplay.ing/api/health | grep -q '"ok": true'; then echo "server healthy"; exit 0; fi
+            sleep 6
+          done
+          echo "server did not become healthy"; docker compose logs --tail 40 server; exit 1
+
+      - name: deploy worker (PC, over ssh, forced command)
+        if: steps.plan.outputs.worker == 'true'
+        run: |
+          git archive HEAD worker | ssh -i "$PC_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -p "$PC_PORT" "$PC_USER@$PC_HOST" deploy-worker
+
+      - name: remember what is deployed
+        run: git rev-parse HEAD > "$STATE_FILE"
