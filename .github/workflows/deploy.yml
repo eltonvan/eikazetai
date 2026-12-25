@@ -24,10 +24,6 @@ concurrency:
 env:
   HOME_DIR: /home/eitan/elton
   STATE_FILE: /home/eitan/.eikazetai_deployed_sha
-  PC_HOST: 100.86.131.95
-  PC_PORT: "2222"
-  PC_USER: eitan
-  PC_KEY: /home/eitan/.ssh/eikazetai_pc_deploy
 
 jobs:
   deploy:
@@ -74,8 +70,8 @@ jobs:
       - name: deploy worker (PC, over ssh, forced command)
         if: steps.plan.outputs.worker == 'true'
         run: |
-          git archive HEAD worker | ssh -i "$PC_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            -p "$PC_PORT" "$PC_USER@$PC_HOST" deploy-worker
+          # "eikazetai-pc" is an ssh alias in ~/.ssh/config on the runner host (address, port, user, CI-only key, pinned host key)
+          git archive HEAD worker | ssh eikazetai-pc deploy-worker
 
       - name: remember what is deployed
         run: git rev-parse HEAD > "$STATE_FILE"
